@@ -1,0 +1,155 @@
+package com.emutoolbox.details
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.dropUnlessResumed
+import com.emutoolbox.R
+import kotlinx.coroutines.launch
+
+@Composable
+fun DetailsScreen(
+    onBack: () -> Unit,
+    viewModel: DetailsViewModel = hiltViewModel(),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    DetailsContent(
+        state = state,
+        onBack = dropUnlessResumed { onBack() },
+        onDownload = viewModel::download,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DetailsContent(
+    state: DetailsUiState,
+    onBack: () -> Unit,
+    onDownload: () -> Unit,
+) {
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val resources = LocalResources.current
+    val urlLauncher = rememberUrlLauncher()
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    if (state.isLoaded) {
+                        Text(
+                            text = stringResource(R.string.details_title, state.name),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.navigate_back),
+                        )
+                    }
+                },
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+    ) { padding ->
+        if (!state.isLoaded) return@Scaffold
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            VersionField(
+                label = stringResource(R.string.details_previous_version),
+                value = state.previousTag ?: stringResource(R.string.details_version_none),
+                tag = "previous_version",
+            )
+            VersionField(
+                label = stringResource(R.string.details_new_version),
+                value = state.latestTag ?: stringResource(R.string.details_version_unknown),
+                tag = "new_version",
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = {
+                        val url = state.webUrl ?: return@OutlinedButton
+                        if (!urlLauncher.open(url)) {
+                            scope.launch {
+                                snackbarHostState.showSnackbar(resources.getString(R.string.details_no_browser))
+                            }
+                        }
+                    },
+                    enabled = state.webUrl != null,
+                ) { Text(stringResource(R.string.details_web)) }
+                Button(
+                    onClick = onDownload,
+                    enabled = state.download is DownloadAvailability.Available,
+                ) { Text(stringResource(R.string.details_download)) }
+            }
+            when (state.download) {
+                DownloadAvailability.NoRelease -> Note(stringResource(R.string.details_no_release))
+                DownloadAvailability.NoApk -> Note(stringResource(R.string.details_no_apk))
+                is DownloadAvailability.Available -> Unit
+            }
+            when (val message = state.downloadMessage) {
+                is DownloadMessage.Started -> Note(stringResource(R.string.details_download_started, message.fileName))
+                DownloadMessage.Failed -> Note(stringResource(R.string.details_download_failed), isError = true)
+                null -> Unit
+            }
+        }
+    }
+}
+
+@Composable
+private fun VersionField(label: String, value: String, tag: String) {
+    Column(Modifier.semantics(mergeDescendants = true) {}.testTag(tag)) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+@Composable
+private fun Note(text: String, isError: Boolean = false) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}

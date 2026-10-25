@@ -1,0 +1,127 @@
+package com.emutoolbox.sources
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.dropUnlessResumed
+import com.emutoolbox.R
+
+@Composable
+fun AddSourceScreen(
+    onClose: () -> Unit,
+    viewModel: AddSourceViewModel = hiltViewModel(),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val close by rememberUpdatedState(onClose)
+    LaunchedEffect(state.isSaved) {
+        if (state.isSaved) close()
+    }
+    AddSourceContent(
+        state = state,
+        onNameChange = viewModel::onNameChange,
+        onSourceChange = viewModel::onSourceChange,
+        onAccept = viewModel::accept,
+        onCancel = dropUnlessResumed { onClose() },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AddSourceContent(
+    state: AddSourceUiState,
+    onNameChange: (String) -> Unit,
+    onSourceChange: (String) -> Unit,
+    onAccept: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.add_source_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onCancel) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.navigate_back),
+                        )
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            OutlinedTextField(
+                value = state.name,
+                onValueChange = onNameChange,
+                label = { Text(stringResource(R.string.add_source_name)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                modifier = Modifier.fillMaxWidth().testTag("name_field"),
+            )
+            val error = when (state.sourceError) {
+                SourceFieldError.INVALID_URL -> stringResource(R.string.add_source_error_invalid)
+                SourceFieldError.DUPLICATE -> stringResource(R.string.add_source_error_duplicate)
+                null -> null
+            }
+            OutlinedTextField(
+                value = state.source,
+                onValueChange = onSourceChange,
+                label = { Text(stringResource(R.string.add_source_source)) },
+                placeholder = { Text(stringResource(R.string.add_source_source_hint)) },
+                singleLine = true,
+                isError = error != null,
+                supportingText = error?.let { { Text(it) } },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                modifier = Modifier.fillMaxWidth().testTag("source_field"),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, alignment = Alignment.End),
+            ) {
+                OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.add_source_cancel)) }
+                Button(onClick = onAccept, enabled = state.canAccept) {
+                    Text(stringResource(R.string.add_source_accept))
+                }
+            }
+        }
+    }
+}

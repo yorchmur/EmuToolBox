@@ -1,0 +1,18 @@
+package com.emutoolbox.data.db
+
+import androidx.room.Database
+import androidx.room.RoomDatabase
+
+@Database(
+    entities = [SourceEntity::class, PanelEntity::class, ReleaseAssetEntity::class],
+    version = 1,
+    exportSchema = true,
+)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun sourceDao(): SourceDao
+    abstract fun panelDao(): PanelDao
+
+    companion object {
+        const val NAME = "emutoolbox.db"
+    }
+}

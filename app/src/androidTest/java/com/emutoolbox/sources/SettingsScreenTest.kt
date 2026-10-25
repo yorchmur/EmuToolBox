@@ -1,0 +1,93 @@
+package com.emutoolbox.sources
+
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
+import com.emutoolbox.ui.theme.EmuToolBoxTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+class SettingsScreenTest {
+    @get:Rule val composeRule = createComposeRule()
+
+    private val rows = mutableStateListOf(
+        SourceRow(1, "PPSSPP", "https://github.com/hrydgard/ppsspp"),
+        SourceRow(2, "Dolphin", "https://github.com/dolphin-emu/dolphin"),
+    )
+
+    private fun show(list: List<SourceRow>? = rows) = composeRule.setContent {
+        EmuToolBoxTheme {
+            SettingsContent(
+                sources = list,
+                onOpenDrawer = {},
+                onAdd = {},
+                onDelete = { id -> rows.removeAll { it.id == id } },
+            )
+        }
+    }
+
+    @Test
+    fun showsHeadersAndRows() {
+        show()
+
+        composeRule.onNodeWithText("Name").assertIsDisplayed()
+        composeRule.onNodeWithText("Source").assertIsDisplayed()
+        composeRule.onNodeWithText("Add").assertIsDisplayed()
+        composeRule.onNodeWithText("PPSSPP").assertIsDisplayed()
+        composeRule.onNodeWithText("https://github.com/dolphin-emu/dolphin").assertIsDisplayed()
+    }
+
+    @Test
+    fun confirmingDeleteRemovesTheRow() {
+        show()
+
+        composeRule.onNodeWithContentDescription("Delete PPSSPP").performClick()
+        composeRule.onNodeWithText("PPSSPP will be removed together with its release information.").assertIsDisplayed()
+        composeRule.onNodeWithText("Delete").performClick()
+
+        composeRule.onNodeWithText("PPSSPP").assertDoesNotExist()
+        composeRule.onNodeWithText("Dolphin").assertIsDisplayed()
+    }
+
+    @Test
+    fun dismissingDeleteKeepsTheRow() {
+        show()
+
+        composeRule.onNodeWithContentDescription("Delete PPSSPP").performClick()
+        composeRule.onNodeWithText("Cancel").performClick()
+
+        composeRule.onNodeWithText("Delete source?").assertDoesNotExist()
+        composeRule.onNodeWithText("PPSSPP").assertIsDisplayed()
+    }
+
+    @Test
+    fun emptyListShowsMessage() {
+        show(emptyList())
+
+        composeRule.onNodeWithText("Name").assertIsDisplayed()
+        composeRule.onNodeWithText("Add").assertIsDisplayed()
+        composeRule.onNodeWithText("No sources yet. Tap Add to watch a GitHub repository.").assertIsDisplayed()
+    }
+
+    @Test
+    fun longValuesStayOnOneLine() {
+        val longUrl = "https://github.com/a-very-long-organisation-name/an-even-longer-repository-name-for-testing"
+        rows.add(SourceRow(3, "Long", longUrl))
+        show()
+
+        val node = composeRule.onNodeWithText(longUrl).fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        val layout = results.single()
+
+        assertEquals(1, layout.lineCount)
+        assertTrue("Expected an ellipsis", layout.isLineEllipsized(0))
+    }
+}

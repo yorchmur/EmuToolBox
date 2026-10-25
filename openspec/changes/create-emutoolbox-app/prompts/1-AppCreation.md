@@ -3,6 +3,7 @@
 -Purpose:Review all source repositories and check if there are updates for the applications from those repositories.
 -Follow Google’s official Modern Android Development (MAD) ecosystem which relies entirely on Kotlin and Jetpack Compose.
 -The application must be compatible with Android 17.
+-The initial version is 0.0.1.
 -It must have a drawer menu with two options: Apps and Settings.
 --Settings: It must have and Add button and a list.
 ---Clicking on the Add button will open a new screen titled "Add a new source".

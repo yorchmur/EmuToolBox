@@ -1,0 +1,244 @@
+package com.emutoolbox.updates
+
+import com.emutoolbox.data.db.PanelEntity
+import com.emutoolbox.data.db.PanelErrorKind
+import com.emutoolbox.domain.CheckError
+import com.emutoolbox.domain.CheckResult
+import com.emutoolbox.domain.Release
+import com.emutoolbox.domain.ReleaseAsset
+import com.emutoolbox.domain.ReleaseChecker
+import com.emutoolbox.sources.AddSourceResult
+import com.emutoolbox.sources.SourceRepository
+import com.emutoolbox.testing.FakeDatabase
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+import java.util.concurrent.atomic.AtomicInteger
+
+class RefreshUseCaseTest {
+    private val clock = Clock.fixed(Instant.ofEpochMilli(5_000), ZoneOffset.UTC)
+    private val db = FakeDatabase()
+    private val sources = SourceRepository(db, clock)
+
+    /** Results per `owner/repo`; anything not listed succeeds with tag v1. */
+    private val results = mutableMapOf<String, CheckResult>()
+    private val calls = mutableListOf<String>()
+    private val checker = ReleaseChecker { owner, repo ->
+        calls += "$owner/$repo"
+        results["$owner/$repo"] ?: success("v1")
+    }
+
+    private fun refresh(checker: ReleaseChecker = this.checker) = RefreshUseCase(db, db, checker, clock)
+
+    private fun success(tag: String, vararg assets: String) = CheckResult.Success(
+        Release(tag, "https://github.com/o/r/releases/tag/$tag", assets.map { ReleaseAsset(it, "https://dl/$it") }),
+    )
+
+    private suspend fun addSource(repo: String): Long =
+        (sources.add(repo.uppercase(), "https://github.com/o/$repo") as AddSourceResult.Added).id
+
+    @Test
+    fun `new source gets a panel with its latest release`() = runTest {
+        val id = addSource("one")
+        assertNull(db.panel(id))
+        results["o/one"] = success("v1.19", "app.apk")
+
+        assertTrue(refresh()())
+
+        val panel = db.panel(id)!!
+        assertEquals("v1.19", panel.latestTag)
+        assertEquals("https://github.com/o/r/releases/tag/v1.19", panel.releaseUrl)
+        assertEquals(5_000L, panel.checkedAt)
+        assertNull(panel.errorKind)
+    }
+
+    @Test
+    fun `deleted source's panel stays gone after refresh`() = runTest {
+        val keep = addSource("keep")
+        val gone = addSource("gone")
+        val useCase = refresh()
+        useCase()
+        assertEquals(setOf(keep, gone), db.panels.value.keys)
+
+        sources.delete(gone)
+        assertEquals(setOf(keep), db.panels.value.keys)
+        useCase()
+
+        assertEquals(setOf(keep), db.panels.value.keys)
+        assertEquals(listOf("o/keep", "o/gone", "o/keep"), calls)
+    }
+
+    @Test
+    fun `orphan panels are removed`() = runTest {
+        db.putPanel(PanelEntity(sourceId = 99, latestTag = "old"))
+
+        refresh()()
+
+        assertNull(db.panel(99))
+    }
+
+    @Test
+    fun `one failing source does not affect the others`() = runTest {
+        val ok = addSource("ok")
+        val missing = addSource("missing")
+        results["o/missing"] = CheckResult.Failure(CheckError.NotFound)
+
+        refresh()()
+
+        assertEquals("v1", db.panel(ok)!!.latestTag)
+        assertNull(db.panel(ok)!!.errorKind)
+        assertEquals(PanelErrorKind.NOT_FOUND, db.panel(missing)!!.errorKind)
+        assertNull(db.panel(missing)!!.latestTag)
+    }
+
+    @Test
+    fun `offline keeps previous content and records the reason`() = runTest {
+        val id = addSource("app")
+        results["o/app"] = success("v2", "app.apk")
+        val useCase = refresh()
+        useCase()
+
+        results["o/app"] = CheckResult.Failure(CheckError.NoNetwork)
+        useCase()
+
+        val panel = db.panel(id)!!
+        assertEquals("v2", panel.latestTag)
+        assertEquals("https://github.com/o/r/releases/tag/v2", panel.releaseUrl)
+        assertEquals(PanelErrorKind.NO_NETWORK, panel.errorKind)
+        assertEquals(listOf("app.apk"), db.assetsOf(id).map { it.name })
+    }
+
+    @Test
+    fun `success clears a previous error`() = runTest {
+        val id = addSource("app")
+        results["o/app"] = CheckResult.Failure(CheckError.Unknown(502))
+        val useCase = refresh()
+        useCase()
+        assertEquals(PanelErrorKind.UNKNOWN, db.panel(id)!!.errorKind)
+        assertEquals("502", db.panel(id)!!.errorDetail)
+
+        results.remove("o/app")
+        useCase()
+
+        assertNull(db.panel(id)!!.errorKind)
+        assertNull(db.panel(id)!!.errorDetail)
+    }
+
+    @Test
+    fun `only apk assets are stored and they replace earlier ones`() = runTest {
+        val id = addSource("app")
+        results["o/app"] = success("v1", "old.apk")
+        val useCase = refresh()
+        useCase()
+
+        results["o/app"] = success("v2", "new-arm64.apk", "Source code.zip", "new.APK", "checksums.txt")
+        useCase()
+
+        assertEquals(listOf("new-arm64.apk", "new.APK"), db.assetsOf(id).map { it.name })
+    }
+
+    @Test
+    fun `previous version survives a refresh`() = runTest {
+        val id = addSource("app")
+        val useCase = refresh()
+        useCase()
+        db.putPanel(db.panel(id)!!.copy(previousTag = "v0"))
+
+        useCase()
+
+        assertEquals("v0", db.panel(id)!!.previousTag)
+    }
+
+    @Test
+    fun `second concurrent refresh is a no-op`() = runTest {
+        addSource("slow")
+        val gate = CompletableDeferred<Unit>()
+        val slowChecks = AtomicInteger()
+        val useCase = refresh { _, _ ->
+            slowChecks.incrementAndGet()
+            gate.await()
+            success("v1")
+        }
+
+        val first = async { useCase() }
+        runCurrent()
+        assertTrue(useCase.isRefreshing.value)
+
+        assertFalse(useCase())
+
+        gate.complete(Unit)
+        assertTrue(first.await())
+        assertEquals(1, slowChecks.get())
+        assertFalse(useCase.isRefreshing.value)
+    }
+
+    @Test
+    fun `rate limit stops further calls and marks the remaining sources`() = runTest {
+        val ids = (1..6).map { addSource("r$it") }
+        val limitedChecker = ReleaseChecker { owner, repo ->
+            calls += "$owner/$repo"
+            CheckResult.Failure(CheckError.RateLimited(resetAtMillis = 9_000))
+        }
+
+        refresh(limitedChecker)()
+
+        assertEquals(1, calls.size)
+        ids.forEach { id ->
+            val panel = db.panel(id)!!
+            assertEquals(PanelErrorKind.RATE_LIMITED, panel.errorKind)
+            assertEquals(9_000L, panel.rateLimitResetAt)
+        }
+    }
+
+    @Test
+    fun `checks run concurrently but at most four at a time`() = runTest {
+        repeat(10) { addSource("r$it") }
+        val inFlight = AtomicInteger()
+        val maxInFlight = AtomicInteger()
+        val gate = CompletableDeferred<Unit>()
+        val useCase = refresh { _, _ ->
+            maxInFlight.accumulateAndGet(inFlight.incrementAndGet(), ::maxOf)
+            gate.await()
+            inFlight.decrementAndGet()
+            success("v1")
+        }
+
+        val job = async { useCase() }
+        runCurrent()
+        assertEquals(RefreshUseCase.PARALLELISM, inFlight.get())
+
+        gate.complete(Unit)
+        job.await()
+        assertEquals(RefreshUseCase.PARALLELISM, maxInFlight.get())
+        assertEquals(10, db.panels.value.values.count { it.latestTag == "v1" })
+    }
+
+    @Test
+    fun `results are written as they arrive`() = runTest {
+        val fast = addSource("fast")
+        val slow = addSource("slow")
+        val slowGate = CompletableDeferred<Unit>()
+        val useCase = refresh { _, repo ->
+            if (repo == "slow") slowGate.await()
+            success("v-$repo")
+        }
+
+        val job = async { useCase() }
+        runCurrent()
+        assertEquals("v-fast", db.panel(fast)!!.latestTag)
+        assertNull(db.panel(slow)!!.latestTag)
+
+        slowGate.complete(Unit)
+        job.await()
+        assertEquals("v-slow", db.panel(slow)!!.latestTag)
+    }
+}

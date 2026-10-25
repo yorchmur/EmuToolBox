@@ -1,0 +1,55 @@
+package com.emutoolbox.testing
+
+import android.content.Context
+import androidx.room.Room
+import com.emutoolbox.data.db.AppDatabase
+import com.emutoolbox.data.db.PanelDao
+import com.emutoolbox.data.db.SourceDao
+import com.emutoolbox.details.DownloadStatus
+import com.emutoolbox.details.DownloadStatusSource
+import com.emutoolbox.details.Downloader
+import com.emutoolbox.di.DatabaseModule
+import com.emutoolbox.di.ServicesModule
+import com.emutoolbox.domain.CheckResult
+import com.emutoolbox.domain.Release
+import com.emutoolbox.domain.ReleaseChecker
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import dagger.hilt.testing.TestInstallIn
+import javax.inject.Singleton
+
+@Module
+@TestInstallIn(components = [SingletonComponent::class], replaces = [DatabaseModule::class])
+object InMemoryDatabaseModule {
+    @Provides
+    @Singleton
+    fun database(@ApplicationContext context: Context): AppDatabase =
+        Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+
+    @Provides
+    fun sourceDao(db: AppDatabase): SourceDao = db.sourceDao()
+
+    @Provides
+    fun panelDao(db: AppDatabase): PanelDao = db.panelDao()
+}
+
+/** No network or system downloads in instrumented tests. */
+@Module
+@TestInstallIn(components = [SingletonComponent::class], replaces = [ServicesModule::class])
+object FakeServicesModule {
+    @Provides
+    fun releaseChecker(): ReleaseChecker = ReleaseChecker { owner, repo ->
+        CheckResult.Success(Release("v1", "https://github.com/$owner/$repo/releases/tag/v1", emptyList()))
+    }
+
+    @Provides
+    fun downloader(): Downloader = object : Downloader {
+        override suspend fun exists(fileName: String) = false
+        override suspend fun enqueue(url: String, fileName: String, title: String) = 1L
+    }
+
+    @Provides
+    fun downloadStatusSource(): DownloadStatusSource = DownloadStatusSource { DownloadStatus.IN_PROGRESS }
+}

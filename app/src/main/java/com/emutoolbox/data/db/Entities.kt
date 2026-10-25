@@ -1,0 +1,81 @@
+package com.emutoolbox.data.db
+
+import androidx.room.ColumnInfo
+import androidx.room.Embedded
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "source", indices = [Index(value = ["repoKey"], unique = true)])
+data class SourceEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val owner: String,
+    val repo: String,
+    /** Normalised `https://github.com/<owner>/<repo>`. */
+    val url: String,
+    /** `lowercase(owner/repo)`; unique so duplicates are rejected by the database too. */
+    val repoKey: String,
+    val createdAt: Long,
+)
+
+/** Error kinds stored in [PanelEntity.errorKind]. */
+enum class PanelErrorKind { NO_NETWORK, NOT_FOUND, NO_RELEASES, RATE_LIMITED, UNKNOWN }
+
+/** Exists once a refresh has run for its source; removed with the source. */
+@Entity(
+    tableName = "panel",
+    foreignKeys = [
+        ForeignKey(
+            entity = SourceEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["sourceId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class PanelEntity(
+    @PrimaryKey val sourceId: Long,
+    val latestTag: String? = null,
+    val releaseUrl: String? = null,
+    val previousTag: String? = null,
+    val checkedAt: Long? = null,
+    val errorKind: PanelErrorKind? = null,
+    val errorDetail: String? = null,
+    val rateLimitResetAt: Long? = null,
+    val pendingDownloadId: Long? = null,
+    val pendingTag: String? = null,
+)
+
+@Entity(
+    tableName = "release_asset",
+    foreignKeys = [
+        ForeignKey(
+            entity = SourceEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["sourceId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("sourceId")],
+)
+data class ReleaseAssetEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val sourceId: Long,
+    val name: String,
+    val downloadUrl: String,
+)
+
+data class PanelWithSource(
+    @Embedded val panel: PanelEntity,
+    @ColumnInfo(name = "name") val name: String,
+    @ColumnInfo(name = "url") val url: String,
+)
+
+data class PendingDownload(
+    val sourceId: Long,
+    val downloadId: Long,
+    val tag: String?,
+    val name: String,
+)
