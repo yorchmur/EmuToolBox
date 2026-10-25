@@ -1,0 +1,34 @@
+-Create a new Android application.
+-Name: EmuToolBox.
+-Purpose:Review all source repositories and check if there are updates for the applications from those repositories.
+-Follow Google’s official Modern Android Development (MAD) ecosystem which relies entirely on Kotlin and Jetpack Compose.
+-The application must be compatible with Android 17.
+-It must have a drawer menu with two options: Apps and Settings.
+--Settings: It must have and Add button and a list.
+---Clicking on the Add button will open a new screen titled "Add a new source".
+----It must contain two text fields: Name and Source.
+----It must contain two buttons: Accept and Cancel.
+----The Accept button is active when both text fields are filled.
+----Clicking on the Cancel button will only close the screen.
+----Clicking on accept will add the inserted data in the list.
+---The list must have two columns: Name and Source.
+--Apps:
+---Must contain a refresh button at the top.
+---Must contain dynamic amount of individual panels, one for each repository.
+---Clicking on the Refresh button the app will do:
+----Check all the repositories in the list from the settings screen.
+-----Add any new panel for new repository.
+-----Delete any repository not in the settings screen any more.
+-----Check if there is a new version for the repositories already in the list.
+---The panels must contain:
+----Name of the application taken from the name field in the settings.
+----A Details button.
+-----Clicking on the Details button will show a new screen.
+------Name: Details of [Name of the application].
+------Previous version number.
+------New version number.
+------A button called Web: This will open the default browser with the page od the app.
+------A Download button to download the new version.
+-------This will download the application to the default Downloads folder in the device.
+----A sign indicating if there is a new version or not.
+---The Apps screen must also contain a number at the top right indicating how many new updates are available.
