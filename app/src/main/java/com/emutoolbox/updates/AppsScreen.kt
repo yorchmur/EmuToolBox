@@ -47,6 +47,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.emutoolbox.R
 import com.emutoolbox.domain.CheckError
+import com.emutoolbox.ui.theme.GameBoy
 import com.emutoolbox.ui.theme.PrimaryActionButton
 import java.time.Instant
 import java.time.ZoneId
@@ -148,9 +149,10 @@ private fun RefreshButton(isRefreshing: Boolean, onRefresh: () -> Unit) {
 private fun UpdateCounter(count: Int, modifier: Modifier = Modifier) {
     val description = pluralStringResource(R.plurals.apps_update_count, count, count)
     val colors = MaterialTheme.colorScheme
+    // No scheme role is free for the lettering blue, so read the palette directly (see GameBoy).
     Badge(
-        containerColor = if (count > 0) colors.primary else colors.surfaceVariant,
-        contentColor = if (count > 0) colors.onPrimary else colors.onSurfaceVariant,
+        containerColor = if (count > 0) GameBoy.ButtonLetterBlue else colors.surfaceVariant,
+        contentColor = if (count > 0) GameBoy.White else colors.onSurfaceVariant,
         modifier = modifier
             .testTag("update_counter")
             .clearAndSetSemantics { contentDescription = description },

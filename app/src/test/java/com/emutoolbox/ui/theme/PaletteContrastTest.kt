@@ -31,6 +31,8 @@ class PaletteContrastTest {
         ContrastPair("dark green placeholder on screen green", GameBoy.ScreenDarkGreen, GameBoy.ScreenGreen, text),
         ContrastPair("red on body", GameBoy.ButtonRed, GameBoy.Body, text),
         ContrastPair("grey button boundary on body", GameBoy.StartSelectGrey, GameBoy.Body, nonText),
+        ContrastPair("white on lettering blue", GameBoy.White, GameBoy.ButtonLetterBlue, text),
+        ContrastPair("lettering blue on body", GameBoy.ButtonLetterBlue, GameBoy.Body, nonText),
     )
 
     @Test

@@ -1,8 +1,11 @@
 package com.emutoolbox.updates
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -10,11 +13,15 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import com.emutoolbox.domain.CheckError
 import com.emutoolbox.ui.theme.EmuToolBoxTheme
+import com.emutoolbox.ui.theme.GameBoy
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import kotlin.math.abs
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -52,6 +59,20 @@ class AppsScreenTest {
 
     private fun hasParentPanel(id: Long) = hasAnyAncestor(hasTestTag("panel_$id"))
 
+    /** Samples the fill inside the counter's left padding, away from the digit. */
+    private fun assertCounterFill(expected: Color) {
+        val image = composeRule.onNodeWithTag("update_counter").captureToImage()
+        val x = with(composeRule.density) { 2.dp.roundToPx() }
+        val actual = Color(image.asAndroidBitmap().getPixel(x, image.height / 2))
+        val tolerance = 4 / 255f
+        assertTrue(
+            "counter fill $actual, expected $expected",
+            abs(actual.red - expected.red) <= tolerance &&
+                abs(actual.green - expected.green) <= tolerance &&
+                abs(actual.blue - expected.blue) <= tolerance,
+        )
+    }
+
     @Test
     fun counterShowsZero() {
         show(AppsUiState(panels = listOf(panel(1, "PPSSPP", PanelStatus.UP_TO_DATE)), isLoading = false))
@@ -84,6 +105,28 @@ class AppsScreenTest {
         show(AppsUiState(panels = listOf(panel(1, "PPSSPP", PanelStatus.UPDATE_AVAILABLE)), isLoading = false))
 
         composeRule.onNodeWithTag("update_counter").assertContentDescriptionEquals("1 update available")
+    }
+
+    @Test
+    fun counterIsBlueWithUpdates() {
+        show(
+            AppsUiState(
+                panels = listOf(
+                    panel(1, "PPSSPP", PanelStatus.UPDATE_AVAILABLE),
+                    panel(2, "Citra", PanelStatus.UPDATE_AVAILABLE),
+                ),
+                isLoading = false,
+            ),
+        )
+
+        assertCounterFill(GameBoy.ButtonLetterBlue)
+    }
+
+    @Test
+    fun counterIsFrameGreyAtZero() {
+        show(AppsUiState(panels = listOf(panel(1, "PPSSPP", PanelStatus.UP_TO_DATE)), isLoading = false))
+
+        assertCounterFill(GameBoy.Frame)
     }
 
     @Test
