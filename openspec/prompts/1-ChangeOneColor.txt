@@ -1,0 +1,1 @@
+in the Apps screen, change the color of the circle for the number of updates from the actual red to the dark blue, like the letters for the buttons in the game boy
