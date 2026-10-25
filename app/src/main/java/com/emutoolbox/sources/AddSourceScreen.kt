@@ -68,7 +68,9 @@ fun AddSourceContent(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.add_source_title)) },
+                title = {
+                    Text(stringResource(if (state.isEdit) R.string.edit_source_title else R.string.add_source_title))
+                },
                 navigationIcon = {
                     IconButton(onClick = onCancel) {
                         Icon(

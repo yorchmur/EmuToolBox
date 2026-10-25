@@ -1,6 +1,9 @@
 package com.emutoolbox.sources
 
 import android.database.sqlite.SQLiteConstraintException
+import com.emutoolbox.data.db.PanelEntity
+import com.emutoolbox.data.db.ReleaseAssetEntity
+import com.emutoolbox.data.db.SourceDao
 import com.emutoolbox.data.db.SourceEntity
 import com.emutoolbox.testing.FakeDatabase
 import kotlinx.coroutines.flow.first
@@ -73,5 +76,109 @@ class SourceRepositoryTest {
 
         repository.delete(first.id)
         assertEquals(listOf("Second"), repository.observeSources().first().map { it.name })
+    }
+
+    private suspend fun add(name: String, url: String) = (repository.add(name, url) as AddSourceResult.Added).id
+
+    /** Gives [id] a checked release, a previous version and a pending download. */
+    private suspend fun check(id: Long) {
+        db.createMissingPanels()
+        db.recordSuccess(id, db.getById(id)!!.repoKey, "v1.19", "https://r", 5, listOf(ReleaseAssetEntity(sourceId = id, name = "a.apk", downloadUrl = "https://a")))
+        db.putPanel(db.panel(id)!!.copy(previousTag = "v1.18", pendingDownloadId = 7, pendingTag = "v1.19"))
+    }
+
+    @Test
+    fun `name-only edit keeps release information`() = runTest {
+        val id = add("PPSSPP", "https://github.com/hrydgard/ppsspp")
+        check(id)
+        val before = db.panel(id)
+
+        assertEquals(UpdateSourceResult.Updated, repository.update(id, "  PPSSPP Gold ", "https://github.com/hrydgard/ppsspp"))
+
+        val saved = db.getById(id)!!
+        assertEquals("PPSSPP Gold", saved.name)
+        assertEquals(1_000, saved.createdAt)
+        assertEquals(before, db.panel(id))
+        assertEquals(listOf("a.apk"), db.assetsOf(id).map { it.name })
+    }
+
+    @Test
+    fun `case or dot-git change updates the URL and keeps release information`() = runTest {
+        val id = add("PPSSPP", "https://github.com/hrydgard/ppsspp")
+        check(id)
+        val before = db.panel(id)
+
+        assertEquals(UpdateSourceResult.Updated, repository.update(id, "PPSSPP", "https://github.com/HRYDGARD/PPSSPP.git"))
+
+        val saved = db.getById(id)!!
+        assertEquals("https://github.com/HRYDGARD/PPSSPP", saved.url)
+        assertEquals("HRYDGARD", saved.owner)
+        assertEquals("PPSSPP", saved.repo)
+        assertEquals("hrydgard/ppsspp", saved.repoKey)
+        assertEquals(before, db.panel(id))
+        assertEquals(1, db.assetsOf(id).size)
+    }
+
+    @Test
+    fun `repository change resets release information`() = runTest {
+        val id = add("PPSSPP", "https://github.com/hrydgard/ppsspp")
+        check(id)
+
+        assertEquals(UpdateSourceResult.Updated, repository.update(id, "Dolphin", "https://github.com/dolphin-emu/dolphin"))
+
+        val saved = db.getById(id)!!
+        assertEquals("Dolphin", saved.name)
+        assertEquals("dolphin-emu/dolphin", saved.repoKey)
+        assertEquals(1_000, saved.createdAt)
+        assertEquals(PanelEntity(sourceId = id), db.panel(id))
+        assertTrue(db.assetsOf(id).isEmpty())
+    }
+
+    @Test
+    fun `edit to another source's repository is a duplicate`() = runTest {
+        add("RetroArch", "https://github.com/libretro/RetroArch")
+        val id = add("PPSSPP", "https://github.com/hrydgard/ppsspp")
+
+        assertEquals(UpdateSourceResult.Duplicate, repository.update(id, "PPSSPP", "https://github.com/LIBRETRO/retroarch"))
+        assertEquals("hrydgard/ppsspp", db.getById(id)!!.repoKey)
+    }
+
+    @Test
+    fun `own repository is not a duplicate`() = runTest {
+        val id = add("PPSSPP", "https://github.com/hrydgard/ppsspp")
+
+        assertEquals(UpdateSourceResult.Updated, repository.update(id, "Renamed", "https://github.com/hrydgard/ppsspp"))
+    }
+
+    @Test
+    fun `invalid edit is rejected without saving`() = runTest {
+        val id = add("PPSSPP", "https://github.com/hrydgard/ppsspp")
+
+        assertEquals(UpdateSourceResult.InvalidUrl, repository.update(id, "X", "https://gitlab.com/a/b"))
+        assertEquals(UpdateSourceResult.BlankInput, repository.update(id, "  ", "https://github.com/a/b"))
+        assertEquals(UpdateSourceResult.BlankInput, repository.update(id, "X", " "))
+        assertEquals("PPSSPP", db.getById(id)!!.name)
+        assertEquals("hrydgard/ppsspp", db.getById(id)!!.repoKey)
+    }
+
+    @Test
+    fun `editing a deleted source is not found and creates nothing`() = runTest {
+        val id = add("PPSSPP", "https://github.com/hrydgard/ppsspp")
+        repository.delete(id)
+
+        assertEquals(UpdateSourceResult.NotFound, repository.update(id, "PPSSPP", "https://github.com/hrydgard/ppsspp"))
+        assertTrue(db.getAll().isEmpty())
+    }
+
+    @Test
+    fun `unique index violation on update is reported as duplicate`() = runTest {
+        val id = add("PPSSPP", "https://github.com/hrydgard/ppsspp")
+        val racing = object : SourceDao by db {
+            override suspend fun existsByRepoKey(repoKey: String) = false
+            override suspend fun updateSource(source: SourceEntity, repoChanged: Boolean): Boolean =
+                throw SQLiteConstraintException("UNIQUE")
+        }
+        val repo = SourceRepository(racing, Clock.systemUTC())
+        assertEquals(UpdateSourceResult.Duplicate, repo.update(id, "A", "https://github.com/a/b"))
     }
 }

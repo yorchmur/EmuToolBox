@@ -15,6 +15,7 @@
     <string name="settings_column_name">Name</string>
     <string name="settings_column_source">Source</string>
     <string name="settings_empty">No sources yet. Tap Add to watch a GitHub repository.</string>
+    <string name="settings_edit_source">Edit %1$s</string>
     <string name="settings_delete_source">Delete %1$s</string>
     <string name="settings_delete_title">Delete source?</string>
     <string name="settings_delete_message">%1$s will be removed together with its release information.</string>
@@ -30,6 +31,9 @@
     <string name="add_source_cancel">Cancel</string>
     <string name="add_source_error_invalid">Enter an https GitHub repository URL, such as https://github.com/owner/repo</string>
     <string name="add_source_error_duplicate">This repository is already in the list</string>
+
+    <!-- Edit source -->
+    <string name="edit_source_title">Edit source</string>
 
     <!-- Apps -->
     <string name="apps_title">Apps</string>

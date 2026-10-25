@@ -36,6 +36,14 @@ class GitHubErrorClassifierTest {
     }
 
     @Test
+    fun `403 with Retry-After is the secondary rate limit`() {
+        assertEquals(
+            Classification.Failed(CheckError.RateLimited(61_000)),
+            classify(403, "X-RateLimit-Remaining" to "12", "Retry-After" to "60"),
+        )
+    }
+
+    @Test
     fun `other errors are unknown`() {
         assertEquals(Classification.Failed(CheckError.Unknown(403)), classify(403))
         assertEquals(Classification.Failed(CheckError.Unknown(500)), classify(500))

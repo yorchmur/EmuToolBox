@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -42,12 +43,16 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.emutoolbox.R
 
-private val DeleteColumnWidth = 48.dp
+private val IconButtonWidth = 48.dp
+
+/** Edit and delete buttons. */
+private val TrailingColumnWidth = IconButtonWidth * 2
 
 @Composable
 fun SettingsScreen(
     onOpenDrawer: () -> Unit,
     onAdd: () -> Unit,
+    onEdit: (Long) -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val sources by viewModel.sources.collectAsStateWithLifecycle()
@@ -55,6 +60,7 @@ fun SettingsScreen(
         sources = sources,
         onOpenDrawer = onOpenDrawer,
         onAdd = onAdd,
+        onEdit = onEdit,
         onDelete = viewModel::delete,
     )
 }
@@ -65,6 +71,7 @@ fun SettingsContent(
     sources: List<SourceRow>?,
     onOpenDrawer: () -> Unit,
     onAdd: () -> Unit,
+    onEdit: (Long) -> Unit,
     onDelete: (Long) -> Unit,
 ) {
     var pendingDeleteId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -97,7 +104,7 @@ fun SettingsContent(
                 name = stringResource(R.string.settings_column_name),
                 source = stringResource(R.string.settings_column_source),
                 header = true,
-            ) { Spacer(Modifier.width(DeleteColumnWidth)) }
+            ) { Spacer(Modifier.width(TrailingColumnWidth)) }
             HorizontalDivider()
             when {
                 sources == null -> Unit
@@ -109,9 +116,19 @@ fun SettingsContent(
                 else -> LazyColumn(Modifier.testTag("source_list")) {
                     items(sources, key = { it.id }) { row ->
                         SourceTableRow(name = row.name, source = row.url, header = false) {
-                            val label = stringResource(R.string.settings_delete_source, row.name)
-                            IconButton(onClick = { pendingDeleteId = row.id }, modifier = Modifier.width(DeleteColumnWidth)) {
-                                Icon(Icons.Filled.Delete, contentDescription = label)
+                            Row {
+                                IconButton(onClick = { onEdit(row.id) }, modifier = Modifier.width(IconButtonWidth)) {
+                                    Icon(
+                                        Icons.Filled.Edit,
+                                        contentDescription = stringResource(R.string.settings_edit_source, row.name),
+                                    )
+                                }
+                                IconButton(onClick = { pendingDeleteId = row.id }, modifier = Modifier.width(IconButtonWidth)) {
+                                    Icon(
+                                        Icons.Filled.Delete,
+                                        contentDescription = stringResource(R.string.settings_delete_source, row.name),
+                                    )
+                                }
                             }
                         }
                         HorizontalDivider()

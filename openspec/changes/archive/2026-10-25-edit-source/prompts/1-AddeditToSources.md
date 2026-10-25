@@ -1,0 +1,1 @@
+-Add an edit button to the items in the sources list so the name and source can be changed.

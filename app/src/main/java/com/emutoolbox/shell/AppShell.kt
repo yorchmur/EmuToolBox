@@ -115,7 +115,8 @@ fun AppShell(messages: Flow<UserMessage>) {
                 composable<Settings> {
                     SettingsScreen(
                         onOpenDrawer = openDrawer,
-                        onAdd = { navController.navigate(AddSource) { launchSingleTop = true } },
+                        onAdd = { navController.navigate(AddSource()) { launchSingleTop = true } },
+                        onEdit = { sourceId -> navController.navigate(AddSource(sourceId)) { launchSingleTop = true } },
                     )
                 }
                 composable<AddSource> {

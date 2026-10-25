@@ -119,6 +119,21 @@ class GitHubReleaseCheckerTest {
     }
 
     @Test
+    fun `403 with Retry-After is a secondary rate limit`() = runTest {
+        server.enqueue(
+            json(403, """{"message":"You have exceeded a secondary rate limit"}""")
+                .addHeader("X-RateLimit-Remaining", "42")
+                .addHeader("Retry-After", "120"),
+        )
+
+        assertEquals(
+            CheckResult.Failure(CheckError.RateLimited(now.toEpochMilli() + 120_000)),
+            checker.check("a", "b"),
+        )
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
     fun `403 without rate-limit headers is unknown`() = runTest {
         server.enqueue(json(403, "{}").addHeader("X-RateLimit-Remaining", "12"))
 

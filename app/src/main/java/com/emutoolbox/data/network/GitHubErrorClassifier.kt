@@ -19,8 +19,10 @@ object GitHubErrorClassifier {
         else -> Classification.Failed(CheckError.Unknown(code))
     }
 
+    /** Primary limit: `403` with no remaining requests. Secondary limit: `403` with `Retry-After`. */
     private fun isRateLimited(code: Int, header: (String) -> String?): Boolean =
-        code == 429 || (code == 403 && header("X-RateLimit-Remaining")?.trim() == "0")
+        code == 429 ||
+            (code == 403 && (header("X-RateLimit-Remaining")?.trim() == "0" || header("Retry-After") != null))
 
     private fun resetAtMillis(header: (String) -> String?, nowMillis: Long): Long? {
         header("X-RateLimit-Reset")?.trim()?.toLongOrNull()?.let { return it * 1000 }

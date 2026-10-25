@@ -1,6 +1,7 @@
 package com.emutoolbox.sources
 
 import androidx.lifecycle.SavedStateHandle
+import com.emutoolbox.shell.AddSource
 import com.emutoolbox.testing.FakeDatabase
 import com.emutoolbox.testing.MainDispatcherRule
 import kotlinx.coroutines.test.runTest
@@ -115,5 +116,96 @@ class AddSourceViewModelTest {
         assertEquals("PPSSPP", restored.name)
         assertEquals("bad", restored.source)
         assertEquals(SourceFieldError.INVALID_URL, restored.sourceError)
+    }
+
+    @Test
+    fun `add mode is not edit mode`() {
+        assertFalse(viewModel().uiState.value.isEdit)
+    }
+
+    private suspend fun saved(name: String, url: String) = (repository.add(name, url) as AddSourceResult.Added).id
+
+    private fun editViewModel(id: Long, handle: SavedStateHandle = SavedStateHandle(mapOf(AddSource.SOURCE_ID to id))) =
+        viewModel(handle)
+
+    @Test
+    fun `edit mode is prefilled with the saved source`() = runTest {
+        val id = saved("PPSSPP", "https://github.com/hrydgard/ppsspp")
+
+        val state = editViewModel(id).uiState.value
+
+        assertTrue(state.isEdit)
+        assertEquals("PPSSPP", state.name)
+        assertEquals("https://github.com/hrydgard/ppsspp", state.source)
+        assertTrue(state.canAccept)
+    }
+
+    @Test
+    fun `recreated edit form keeps the edited text`() = runTest {
+        val id = saved("PPSSPP", "https://github.com/hrydgard/ppsspp")
+        val handle = SavedStateHandle(mapOf(AddSource.SOURCE_ID to id))
+        editViewModel(id, handle).onNameChange("PPSSPP Gold")
+
+        val restored = editViewModel(id, handle).uiState.value
+
+        assertEquals("PPSSPP Gold", restored.name)
+        assertEquals("https://github.com/hrydgard/ppsspp", restored.source)
+    }
+
+    @Test
+    fun `accepting an edit saves it in place and closes`() = runTest {
+        val id = saved("PPSSPP", "https://github.com/hrydgard/ppsspp")
+        val vm = editViewModel(id)
+        vm.onNameChange(" PPSSPP Gold ")
+
+        vm.accept()
+
+        assertTrue(vm.uiState.value.isSaved)
+        val source = db.getAll().single()
+        assertEquals(id, source.id)
+        assertEquals("PPSSPP Gold", source.name)
+    }
+
+    @Test
+    fun `edit to another source's repository shows the duplicate error and stays open`() = runTest {
+        saved("RetroArch", "https://github.com/libretro/RetroArch")
+        val id = saved("PPSSPP", "https://github.com/hrydgard/ppsspp")
+        val vm = editViewModel(id)
+        vm.onSourceChange("https://github.com/LIBRETRO/retroarch")
+
+        vm.accept()
+
+        assertEquals(SourceFieldError.DUPLICATE, vm.uiState.value.sourceError)
+        assertFalse(vm.uiState.value.isSaved)
+        assertEquals("hrydgard/ppsspp", db.getById(id)!!.repoKey)
+    }
+
+    @Test
+    fun `invalid URL while editing shows the error and stays open`() = runTest {
+        val id = saved("PPSSPP", "https://github.com/hrydgard/ppsspp")
+        val vm = editViewModel(id)
+        vm.onSourceChange("https://gitlab.com/a/b")
+
+        vm.accept()
+
+        assertEquals(SourceFieldError.INVALID_URL, vm.uiState.value.sourceError)
+        assertFalse(vm.uiState.value.isSaved)
+    }
+
+    @Test
+    fun `missing source closes the edit form`() = runTest {
+        assertTrue(editViewModel(42).uiState.value.isSaved)
+    }
+
+    @Test
+    fun `source deleted before accept closes without creating one`() = runTest {
+        val id = saved("PPSSPP", "https://github.com/hrydgard/ppsspp")
+        val vm = editViewModel(id)
+        repository.delete(id)
+
+        vm.accept()
+
+        assertTrue(vm.uiState.value.isSaved)
+        assertTrue(db.getAll().isEmpty())
     }
 }

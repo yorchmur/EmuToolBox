@@ -34,6 +34,8 @@ class FakeDatabase : SourceDao, PanelDao {
 
     override suspend fun getAll(): List<SourceEntity> = sources.value.sortedWith(sourceOrder)
 
+    override suspend fun getById(id: Long): SourceEntity? = sources.value.firstOrNull { it.id == id }
+
     override suspend fun existsByRepoKey(repoKey: String): Boolean = sources.value.any { it.repoKey == repoKey }
 
     override suspend fun insert(source: SourceEntity): Long {
@@ -48,6 +50,28 @@ class FakeDatabase : SourceDao, PanelDao {
         panels.update { it - id }
         assets.update { list -> list.filterNot { it.sourceId == id } }
     }
+
+    override suspend fun updateRow(
+        id: Long,
+        name: String,
+        owner: String,
+        repo: String,
+        url: String,
+        repoKey: String,
+    ): Int {
+        if (sources.value.none { it.id == id }) return 0
+        if (sources.value.any { it.id != id && it.repoKey == repoKey }) throw SQLiteConstraintException("UNIQUE repoKey")
+        sources.update { list ->
+            list.map { if (it.id == id) it.copy(name = name, owner = owner, repo = repo, url = url, repoKey = repoKey) else it }
+        }
+        return 1
+    }
+
+    override suspend fun resetPanel(sourceId: Long) {
+        updatePanel(sourceId) { PanelEntity(sourceId) }
+    }
+
+    override suspend fun deleteAssetsOf(sourceId: Long) = deleteAssets(sourceId)
 
     // PanelDao
 
@@ -73,8 +97,14 @@ class FakeDatabase : SourceDao, PanelDao {
         panels.update { map -> map + sources.value.filter { it.id !in map }.associate { it.id to PanelEntity(it.id) } }
     }
 
-    override suspend fun updateSuccess(sourceId: Long, tag: String, releaseUrl: String, checkedAt: Long): Int =
-        updatePanel(sourceId) {
+    override suspend fun updateSuccess(
+        sourceId: Long,
+        repoKey: String,
+        tag: String,
+        releaseUrl: String,
+        checkedAt: Long,
+    ): Int =
+        updatePanel(sourceId, onlyIf = { pointsAt(sourceId, repoKey) }) {
             it.copy(
                 latestTag = tag,
                 releaseUrl = releaseUrl,
@@ -95,12 +125,13 @@ class FakeDatabase : SourceDao, PanelDao {
 
     override suspend fun recordFailure(
         sourceId: Long,
+        repoKey: String,
         kind: PanelErrorKind,
         detail: String?,
         rateLimitResetAt: Long?,
         checkedAt: Long,
     ) {
-        updatePanel(sourceId) {
+        updatePanel(sourceId, onlyIf = { pointsAt(sourceId, repoKey) }) {
             it.copy(errorKind = kind, errorDetail = detail, rateLimitResetAt = rateLimitResetAt, checkedAt = checkedAt)
         }
     }
@@ -144,6 +175,9 @@ class FakeDatabase : SourceDao, PanelDao {
         }
         return updated
     }
+
+    private fun pointsAt(sourceId: Long, repoKey: String) =
+        sources.value.any { it.id == sourceId && it.repoKey == repoKey }
 
     private val sourceOrder = compareBy<SourceEntity>({ it.createdAt }, { it.id })
 }

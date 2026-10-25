@@ -8,8 +8,14 @@ data object Apps
 @Serializable
 data object Settings
 
+/** The source form: adds a source when [sourceId] is null, otherwise edits that source. */
 @Serializable
-data object AddSource
+data class AddSource(val sourceId: Long? = null) {
+    companion object {
+        /** Argument key, as read from `SavedStateHandle` by the form's ViewModel. */
+        const val SOURCE_ID = "sourceId"
+    }
+}
 
 @Serializable
 data class Details(val sourceId: Long) {

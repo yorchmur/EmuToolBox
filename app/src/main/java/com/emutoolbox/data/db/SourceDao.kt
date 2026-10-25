@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -14,6 +15,9 @@ interface SourceDao {
     @Query("SELECT * FROM source ORDER BY createdAt, id")
     suspend fun getAll(): List<SourceEntity>
 
+    @Query("SELECT * FROM source WHERE id = :id")
+    suspend fun getById(id: Long): SourceEntity?
+
     @Query("SELECT EXISTS(SELECT 1 FROM source WHERE repoKey = :repoKey)")
     suspend fun existsByRepoKey(repoKey: String): Boolean
 
@@ -23,4 +27,37 @@ interface SourceDao {
 
     @Query("DELETE FROM source WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    /** Leaves `id` and `createdAt` as they are, so the source keeps its place in the list. */
+    @Query(
+        "UPDATE source SET name = :name, owner = :owner, repo = :repo, url = :url, repoKey = :repoKey " +
+            "WHERE id = :id",
+    )
+    suspend fun updateRow(id: Long, name: String, owner: String, repo: String, url: String, repoKey: String): Int
+
+    @Query(
+        "UPDATE panel SET latestTag = NULL, releaseUrl = NULL, previousTag = NULL, checkedAt = NULL, " +
+            "errorKind = NULL, errorDetail = NULL, rateLimitResetAt = NULL, " +
+            "pendingDownloadId = NULL, pendingTag = NULL WHERE sourceId = :sourceId",
+    )
+    suspend fun resetPanel(sourceId: Long)
+
+    @Query("DELETE FROM release_asset WHERE sourceId = :sourceId")
+    suspend fun deleteAssetsOf(sourceId: Long)
+
+    /**
+     * Saves an edited source. When it now points at another repository, the release information
+     * stored for the old one is cleared in the same transaction. Returns false when the source is
+     * gone. Throws `SQLiteConstraintException` when the new [SourceEntity.repoKey] is already saved.
+     */
+    @Transaction
+    suspend fun updateSource(source: SourceEntity, repoChanged: Boolean): Boolean {
+        val updated = updateRow(source.id, source.name, source.owner, source.repo, source.url, source.repoKey)
+        if (updated == 0) return false
+        if (repoChanged) {
+            resetPanel(source.id)
+            deleteAssetsOf(source.id)
+        }
+        return true
+    }
 }

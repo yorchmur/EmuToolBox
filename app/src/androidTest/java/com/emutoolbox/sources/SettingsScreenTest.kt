@@ -2,6 +2,7 @@ package com.emutoolbox.sources
 
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -22,12 +23,15 @@ class SettingsScreenTest {
         SourceRow(2, "Dolphin", "https://github.com/dolphin-emu/dolphin"),
     )
 
+    private var edited: Long? = null
+
     private fun show(list: List<SourceRow>? = rows) = composeRule.setContent {
         EmuToolBoxTheme {
             SettingsContent(
                 sources = list,
                 onOpenDrawer = {},
                 onAdd = {},
+                onEdit = { edited = it },
                 onDelete = { id -> rows.removeAll { it.id == id } },
             )
         }
@@ -65,6 +69,23 @@ class SettingsScreenTest {
 
         composeRule.onNodeWithText("Delete source?").assertDoesNotExist()
         composeRule.onNodeWithText("PPSSPP").assertIsDisplayed()
+    }
+
+    @Test
+    fun editButtonComesBeforeDeleteAndOpensThatSource() {
+        show()
+
+        val edit = composeRule.onNodeWithContentDescription("Edit PPSSPP").assertIsDisplayed().assertHasClickAction()
+        val delete = composeRule.onNodeWithContentDescription("Delete PPSSPP").assertIsDisplayed()
+        assertTrue(
+            "edit is left of delete",
+            edit.fetchSemanticsNode().boundsInRoot.right <= delete.fetchSemanticsNode().boundsInRoot.left,
+        )
+
+        edit.performClick()
+
+        assertEquals(1L, edited)
+        composeRule.onNodeWithText("Delete source?").assertDoesNotExist()
     }
 
     @Test

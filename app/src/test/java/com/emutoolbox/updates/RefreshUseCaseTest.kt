@@ -9,9 +9,11 @@ import com.emutoolbox.domain.ReleaseAsset
 import com.emutoolbox.domain.ReleaseChecker
 import com.emutoolbox.sources.AddSourceResult
 import com.emutoolbox.sources.SourceRepository
+import com.emutoolbox.sources.UpdateSourceResult
 import com.emutoolbox.testing.FakeDatabase
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -98,6 +100,21 @@ class RefreshUseCaseTest {
         assertNull(db.panel(ok)!!.errorKind)
         assertEquals(PanelErrorKind.NOT_FOUND, db.panel(missing)!!.errorKind)
         assertNull(db.panel(missing)!!.latestTag)
+    }
+
+    @Test
+    fun `unexpected error fails only that source`() = runTest {
+        val ok = addSource("ok")
+        val broken = addSource("broken")
+        val throwing = ReleaseChecker { owner, repo ->
+            if (repo == "broken") throw IllegalStateException("boom") else checker.check(owner, repo)
+        }
+
+        assertTrue(refresh(throwing)())
+
+        assertEquals("v1", db.panel(ok)!!.latestTag)
+        assertEquals(PanelErrorKind.UNKNOWN, db.panel(broken)!!.errorKind)
+        assertNull(db.panel(broken)!!.errorDetail)
     }
 
     @Test
@@ -240,5 +257,52 @@ class RefreshUseCaseTest {
         slowGate.complete(Unit)
         job.await()
         assertEquals("v-slow", db.panel(slow)!!.latestTag)
+    }
+
+    /** Adds source `o/app` and refreshes it, running [edit] while its check is still in flight. */
+    private suspend fun TestScope.refreshWhileEditing(result: CheckResult, edit: suspend (Long) -> Unit): Long {
+        val id = addSource("app")
+        val gate = CompletableDeferred<Unit>()
+        val useCase = refresh { _, _ ->
+            gate.await()
+            result
+        }
+        val job = async { useCase() }
+        runCurrent()
+        edit(id)
+        gate.complete(Unit)
+        job.await()
+        return id
+    }
+
+    @Test
+    fun `result for the old repository is discarded after a repository change`() = runTest {
+        val id = refreshWhileEditing(success("v9", "old.apk")) { id ->
+            assertEquals(UpdateSourceResult.Updated, sources.update(id, "APP", "https://github.com/o/moved"))
+        }
+
+        assertNull(db.panel(id)!!.latestTag)
+        assertNull(db.panel(id)!!.checkedAt)
+        assertTrue(db.assetsOf(id).isEmpty())
+    }
+
+    @Test
+    fun `failure for the old repository is discarded after a repository change`() = runTest {
+        val id = refreshWhileEditing(CheckResult.Failure(CheckError.RateLimited(resetAtMillis = 9_000))) { id ->
+            sources.update(id, "APP", "https://github.com/o/moved")
+        }
+
+        assertNull(db.panel(id)!!.errorKind)
+        assertNull(db.panel(id)!!.rateLimitResetAt)
+    }
+
+    @Test
+    fun `result lands after a rename during the check`() = runTest {
+        val id = refreshWhileEditing(success("v9", "app.apk")) { id ->
+            assertEquals(UpdateSourceResult.Updated, sources.update(id, "Renamed", "https://github.com/O/APP.git"))
+        }
+
+        assertEquals("v9", db.panel(id)!!.latestTag)
+        assertEquals(listOf("app.apk"), db.assetsOf(id).map { it.name })
     }
 }

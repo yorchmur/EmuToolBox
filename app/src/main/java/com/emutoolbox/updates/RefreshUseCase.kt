@@ -9,6 +9,7 @@ import com.emutoolbox.domain.CheckError
 import com.emutoolbox.domain.CheckResult
 import com.emutoolbox.domain.ReleaseChecker
 import com.emutoolbox.domain.isApk
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -61,21 +62,32 @@ class RefreshUseCase @Inject constructor(
         sources.map { source ->
             async {
                 permits.withPermit {
-                    val result = rateLimit.get()?.let { CheckResult.Failure(it) }
-                        ?: checker.check(source.owner, source.repo)
+                    val result = rateLimit.get()?.let { CheckResult.Failure(it) } ?: checkIsolated(source)
                     val error = (result as? CheckResult.Failure)?.error
                     if (error is CheckError.RateLimited) rateLimit.compareAndSet(null, error)
-                    record(source.id, result)
+                    record(source, result)
                 }
             }
         }.awaitAll()
     }
 
-    private suspend fun record(sourceId: Long, result: CheckResult) {
+    /** An unexpected error fails only this source, instead of cancelling the others' checks. */
+    private suspend fun checkIsolated(source: SourceEntity): CheckResult = try {
+        checker.check(source.owner, source.repo)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        CheckResult.Failure(CheckError.Unknown(null))
+    }
+
+    /** Written against the repository that was checked, so an edit made meanwhile discards it. */
+    private suspend fun record(source: SourceEntity, result: CheckResult) {
+        val sourceId = source.id
         val now = clock.millis()
         when (result) {
             is CheckResult.Success -> panelDao.recordSuccess(
                 sourceId = sourceId,
+                repoKey = source.repoKey,
                 tag = result.release.tag,
                 releaseUrl = result.release.htmlUrl,
                 checkedAt = now,
@@ -87,6 +99,7 @@ class RefreshUseCase @Inject constructor(
                 val error = result.error
                 panelDao.recordFailure(
                     sourceId = sourceId,
+                    repoKey = source.repoKey,
                     kind = error.kind(),
                     detail = (error as? CheckError.Unknown)?.httpCode?.toString(),
                     rateLimitResetAt = (error as? CheckError.RateLimited)?.resetAtMillis,

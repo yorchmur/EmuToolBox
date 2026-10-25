@@ -68,3 +68,14 @@ Smoke test against the real GitHub API:
 | Back to Apps | Lemuroid "Up to date", counter 0 | Pass |
 
 No crashes were recorded in `logcat -b crash`.
+
+## Follow-ups from `/opsx:verify` (2026-10-25)
+
+- **Unexpected check errors are isolated.** `RefreshUseCase` now turns any non-cancellation exception from one source's check into a "check failed: unexpected error" on that panel only, instead of cancelling the other checks and crashing. Covered by `unexpected error fails only that source`.
+- **Secondary rate limit.** `403` with a `Retry-After` header is now classified as rate limited (reset time from `Retry-After`), not as an unknown 403. Covered by new classifier and MockWebServer tests.
+- **Name clashes in Downloads.** A temporary instrumented probe (not kept) used the real `SystemDownloadService` on `EmuToolBox_API_29` (Android 10) and `EmuToolBox_API_36` (Android 16):
+  - `exists()` returned true both for a file the app had downloaded and for a file created by `adb shell`, so the ` (n)` suffix logic sees existing files on both versions.
+  - Enqueuing a second download under an already used name made DownloadManager save it as `<name>-1.apk`; the system download service never overwrites either.
+  - `COLUMN_LOCAL_URI` is null right after enqueueing, so the requested name is the only one available for the "Download started" message.
+  - No code change was needed.
+- JVM unit tests after these changes: 94 / 94 passed; lint: no issues.
