@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#1E3A5F</color>
+    <!-- Game Boy body grey; matches GameBoy.Body in ui/theme/Palette.kt. -->
+    <color name="gb_body">#C8C6C1</color>
+    <color name="ic_launcher_background">#C8C6C1</color>
 </resources>

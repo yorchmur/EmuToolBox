@@ -1,0 +1,131 @@
+# Spec Delta
+
+## Purpose
+
+Defines how EmuToolBox looks: a fixed retro palette and shape language inspired by the original Nintendo Game Boy, applied the same way on every screen and every supported device.
+
+## ADDED Requirements
+
+### Requirement: Fixed Game Boy palette
+The application SHALL use one fixed light palette inspired by the original Game Boy on every screen. Its colours SHALL NOT depend on the device wallpaper, the Android version or the system dark-mode setting.
+
+#### Scenario: Dark mode enabled
+- **WHEN** the system dark theme is on and the user opens the app
+- **THEN** the app shows the same light Game Boy palette as with dark theme off
+
+#### Scenario: Wallpaper colours ignored
+- **WHEN** the app runs on Android 12 or later with a strongly coloured wallpaper
+- **THEN** no screen takes its colours from the wallpaper
+
+#### Scenario: Oldest supported version
+- **WHEN** the app runs on Android 10
+- **THEN** it shows the same palette as on Android 17
+
+### Requirement: Body grey background
+Screen backgrounds, the top app bar and the navigation drawer SHALL use a light grey like the Game Boy body.
+
+#### Scenario: Apps screen background
+- **WHEN** the user opens the Apps screen
+- **THEN** the area behind the panels and the top app bar are light grey
+
+#### Scenario: Drawer
+- **WHEN** the user opens the navigation drawer
+- **THEN** the drawer sheet is light grey
+
+### Requirement: Frame grey panels
+Each panel on the Apps screen SHALL use a grey darker than the background, like the Game Boy screen frame, but light enough that its dark text and signs meet the contrast requirement. Panels SHALL have no drop shadow.
+
+#### Scenario: Panel colour
+- **WHEN** the Apps screen shows a panel
+- **THEN** the panel is a mid grey that stands out from the light grey background, with no shadow
+
+### Requirement: Red main actions
+The main action buttons SHALL be filled in a red like the Game Boy A/B buttons, with light text: "Details", "Refresh", "Add", "Accept", "Download", and the Apps empty-state button that opens Settings. In the delete confirmation dialog, the confirm action's text SHALL use the same red.
+
+#### Scenario: Details button
+- **WHEN** the Apps screen shows a panel
+- **THEN** its "Details" button is filled red with light text
+
+#### Scenario: Delete dialog
+- **WHEN** the delete confirmation dialog is shown
+- **THEN** the confirm action is red text and the dismiss action is grey text
+
+### Requirement: Grey secondary actions
+The secondary action buttons "Cancel" and "Web" SHALL be filled in a dark grey like the Game Boy Start/Select buttons, with light text. They SHALL NOT use the accent red.
+
+#### Scenario: Add source buttons
+- **WHEN** the Add or Edit source screen is shown
+- **THEN** "Cancel" is filled dark grey and "Accept" is filled red
+
+#### Scenario: Details buttons
+- **WHEN** the Details screen is shown
+- **THEN** "Web" is filled dark grey and "Download" is filled red
+
+### Requirement: Disabled buttons look disabled
+A disabled button SHALL NOT show the accent red or the secondary grey fill. It SHALL be visibly different from its enabled state.
+
+#### Scenario: Accept disabled
+- **WHEN** the Name field is empty on the Add source screen
+- **THEN** "Accept" is shown in a muted disabled style, not red
+
+#### Scenario: Download disabled
+- **WHEN** the latest release has no APK
+- **THEN** "Download" is shown in the muted disabled style
+
+### Requirement: Screen-green text fields
+The inside of the "Name" and "Source" text fields SHALL be filled with a green like the Game Boy screen. The typed text, label and placeholder SHALL use dark green. The fill SHALL stay in the focused, unfocused, error and disabled states.
+
+#### Scenario: Empty field
+- **WHEN** the Add source screen opens
+- **THEN** both fields are green inside, with a dark green label and placeholder
+
+#### Scenario: Source error
+- **WHEN** the Source field shows the invalid-URL error
+- **THEN** the field stays green inside, and its outline and error message use the error colour
+
+### Requirement: Error colour distinct from accent
+The colour used for errors (the "check failed" sign, inline field errors, the failed-download note) SHALL be clearly different from the accent red, so an error is not mistaken for a main action. Signs SHALL still differ by icon and text, not colour alone.
+
+#### Scenario: Failed panel next to Details
+- **WHEN** a panel shows the "check failed" sign
+- **THEN** the sign's colour is clearly different from the red of its "Details" button
+
+### Requirement: Readable contrast
+Every text colour SHALL have a contrast ratio of at least 4.5:1 with its background, and every icon and control boundary at least 3:1, as defined by WCAG 2.1. Disabled controls are exempt.
+
+#### Scenario: Text on panels
+- **WHEN** a panel shows its name, version, sign text and sign icon
+- **THEN** the text is at least 4.5:1 and the icon at least 3:1 against the panel grey
+
+#### Scenario: Text in green fields
+- **WHEN** a text field shows typed text, a label or a placeholder
+- **THEN** each is at least 4.5:1 against the field green
+
+#### Scenario: Button labels
+- **WHEN** a red or dark grey button is enabled
+- **THEN** its label is at least 4.5:1 against its fill
+
+### Requirement: Flat, square shapes
+Panels, buttons, text fields and dialogs SHALL use small corner radii (at most 8dp) instead of fully rounded shapes, for a hard-plastic look. The system font SHALL be kept.
+
+#### Scenario: Button shape
+- **WHEN** any filled button is shown
+- **THEN** its corners are slightly rounded, not a pill shape
+
+### Requirement: Launch background
+The window background shown before the first screen is drawn SHALL be the body grey, and the status and navigation bar icons SHALL be dark so they stay readable on it.
+
+#### Scenario: Cold start
+- **WHEN** the user launches the app from the launcher
+- **THEN** no white or dark flash appears before the Apps screen, and the status bar icons are dark on grey
+
+### Requirement: Game Boy launcher icon
+The launcher icon SHALL use the Game Boy palette in place of the previous navy colour and keep the gamepad shape. Its monochrome layer SHALL still show the gamepad when the launcher uses themed icons.
+
+#### Scenario: Launcher
+- **WHEN** the app is installed
+- **THEN** its launcher icon shows the gamepad in Game Boy colours
+
+#### Scenario: Themed icons
+- **WHEN** the launcher uses themed (monochrome) icons
+- **THEN** the gamepad silhouette is still recognisable

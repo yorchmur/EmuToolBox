@@ -1,0 +1,6 @@
+-The theme and colors need to be changed, the looks mus be more retro-console style.
+--They ust be inspired by the Nintendo Game Boy console.
+---The background must be light grey, like the Game Boy body.
+---The panels maust be a darker grey, but not too dark, like the Game Boy screen frame.
+---The accent color for buttons, like the Details button, must the the red from the Game Boy buttons.
+---The inside of the text fields must be the same green as the gameboy screen.

@@ -10,12 +10,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -36,6 +34,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
 import com.emutoolbox.R
+import com.emutoolbox.ui.theme.PrimaryActionButton
+import com.emutoolbox.ui.theme.SecondaryActionButton
 import kotlinx.coroutines.launch
 
 @Composable
@@ -107,9 +107,9 @@ fun DetailsContent(
                 tag = "new_version",
             )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(
+                SecondaryActionButton(
                     onClick = {
-                        val url = state.webUrl ?: return@OutlinedButton
+                        val url = state.webUrl ?: return@SecondaryActionButton
                         if (!urlLauncher.open(url)) {
                             scope.launch {
                                 snackbarHostState.showSnackbar(resources.getString(R.string.details_no_browser))
@@ -118,7 +118,7 @@ fun DetailsContent(
                     },
                     enabled = state.webUrl != null,
                 ) { Text(stringResource(R.string.details_web)) }
-                Button(
+                PrimaryActionButton(
                     onClick = onDownload,
                     enabled = state.download is DownloadAvailability.Available,
                 ) { Text(stringResource(R.string.details_download)) }

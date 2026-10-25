@@ -74,13 +74,24 @@ fun AppShell(messages: Flow<UserMessage>) {
         navController.navigateTopLevel(route, destination)
     }
 
+    // The current entry is highlighted in frame grey with ink text and icon.
+    val drawerItemColors = NavigationDrawerItemDefaults.colors(
+        selectedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+        selectedTextColor = MaterialTheme.colorScheme.onSurface,
+        selectedIconColor = MaterialTheme.colorScheme.onSurface,
+    )
+
     BackHandler(enabled = drawerState.isOpen) { scope.launch { drawerState.close() } }
 
     ModalNavigationDrawer(
         drawerState = drawerState,
         gesturesEnabled = onApps || onSettings,
         drawerContent = {
-            ModalDrawerSheet(modifier = Modifier.testTag("drawer")) {
+            ModalDrawerSheet(
+                modifier = Modifier.testTag("drawer"),
+                drawerShape = MaterialTheme.shapes.large,
+                drawerContainerColor = MaterialTheme.colorScheme.background,
+            ) {
                 Text(
                     text = stringResource(R.string.app_name),
                     style = MaterialTheme.typography.titleLarge,
@@ -91,6 +102,7 @@ fun AppShell(messages: Flow<UserMessage>) {
                     icon = { Icon(Icons.Filled.Home, contentDescription = null) },
                     selected = onApps,
                     onClick = { goToTopLevel(Apps) },
+                    colors = drawerItemColors,
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                 )
                 NavigationDrawerItem(
@@ -98,6 +110,7 @@ fun AppShell(messages: Flow<UserMessage>) {
                     icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
                     selected = onSettings,
                     onClick = { goToTopLevel(Settings) },
+                    colors = drawerItemColors,
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                 )
             }

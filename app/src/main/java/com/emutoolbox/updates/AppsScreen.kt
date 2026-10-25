@@ -17,15 +17,14 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Badge
-import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -48,6 +47,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.emutoolbox.R
 import com.emutoolbox.domain.CheckError
+import com.emutoolbox.ui.theme.PrimaryActionButton
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -118,7 +118,7 @@ fun AppsContent(
 
 @Composable
 private fun RefreshButton(isRefreshing: Boolean, onRefresh: () -> Unit) {
-    FilledTonalButton(
+    PrimaryActionButton(
         onClick = onRefresh,
         enabled = !isRefreshing,
         modifier = Modifier.testTag("refresh_button"),
@@ -126,6 +126,8 @@ private fun RefreshButton(isRefreshing: Boolean, onRefresh: () -> Unit) {
         if (isRefreshing) {
             val refreshing = stringResource(R.string.apps_refreshing)
             CircularProgressIndicator(
+                // The button is disabled while refreshing, so follow its (disabled) content colour.
+                color = LocalContentColor.current,
                 strokeWidth = 2.dp,
                 modifier = Modifier
                     .size(18.dp)
@@ -147,8 +149,8 @@ private fun UpdateCounter(count: Int, modifier: Modifier = Modifier) {
     val description = pluralStringResource(R.plurals.apps_update_count, count, count)
     val colors = MaterialTheme.colorScheme
     Badge(
-        containerColor = if (count > 0) colors.error else colors.surfaceVariant,
-        contentColor = if (count > 0) colors.onError else colors.onSurfaceVariant,
+        containerColor = if (count > 0) colors.primary else colors.surfaceVariant,
+        contentColor = if (count > 0) colors.onPrimary else colors.onSurfaceVariant,
         modifier = modifier
             .testTag("update_counter")
             .clearAndSetSemantics { contentDescription = description },
@@ -173,7 +175,7 @@ private fun EmptyState(onOpenSettings: () -> Unit, modifier: Modifier = Modifier
             style = MaterialTheme.typography.bodyLarge,
             textAlign = TextAlign.Center,
         )
-        Button(onClick = onOpenSettings, modifier = Modifier.padding(top = 16.dp)) {
+        PrimaryActionButton(onClick = onOpenSettings, modifier = Modifier.padding(top = 16.dp)) {
             Text(stringResource(R.string.apps_open_settings))
         }
     }
@@ -181,7 +183,12 @@ private fun EmptyState(onOpenSettings: () -> Unit, modifier: Modifier = Modifier
 
 @Composable
 private fun Panel(panel: PanelUi, onOpenDetails: () -> Unit) {
-    ElevatedCard(Modifier.fillMaxWidth().testTag("panel_${panel.sourceId}")) {
+    Card(
+        modifier = Modifier.fillMaxWidth().testTag("panel_${panel.sourceId}"),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    ) {
         Row(
             modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -206,7 +213,7 @@ private fun Panel(panel: PanelUi, onOpenDetails: () -> Unit) {
                 }
                 panel.failure?.let { FailureSign(it) }
             }
-            OutlinedButton(onClick = onOpenDetails, modifier = Modifier.padding(start = 12.dp)) {
+            PrimaryActionButton(onClick = onOpenDetails, modifier = Modifier.padding(start = 12.dp)) {
                 Text(stringResource(R.string.apps_details))
             }
         }

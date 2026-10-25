@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.EmuToolBox" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.EmuToolBox" parent="android:Theme.Material.Light.NoActionBar">
+        <!-- Body grey before the first frame, so a cold start never flashes white or dark. -->
+        <item name="android:windowBackground">@color/gb_body</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
 </resources>

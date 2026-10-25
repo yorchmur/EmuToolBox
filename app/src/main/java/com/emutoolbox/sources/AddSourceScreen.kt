@@ -12,11 +12,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -36,6 +34,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
 import com.emutoolbox.R
+import com.emutoolbox.ui.theme.PrimaryActionButton
+import com.emutoolbox.ui.theme.SecondaryActionButton
+import com.emutoolbox.ui.theme.gameBoyTextFieldColors
 
 @Composable
 fun AddSourceScreen(
@@ -97,6 +98,7 @@ fun AddSourceContent(
                 label = { Text(stringResource(R.string.add_source_name)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                colors = gameBoyTextFieldColors(),
                 modifier = Modifier.fillMaxWidth().testTag("name_field"),
             )
             val error = when (state.sourceError) {
@@ -113,14 +115,15 @@ fun AddSourceContent(
                 isError = error != null,
                 supportingText = error?.let { { Text(it) } },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                colors = gameBoyTextFieldColors(),
                 modifier = Modifier.fillMaxWidth().testTag("source_field"),
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp, alignment = Alignment.End),
             ) {
-                OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.add_source_cancel)) }
-                Button(onClick = onAccept, enabled = state.canAccept) {
+                SecondaryActionButton(onClick = onCancel) { Text(stringResource(R.string.add_source_cancel)) }
+                PrimaryActionButton(onClick = onAccept, enabled = state.canAccept) {
                     Text(stringResource(R.string.add_source_accept))
                 }
             }
