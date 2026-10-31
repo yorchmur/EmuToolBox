@@ -156,6 +156,49 @@ class AddSourceTest {
         assertEquals(listOf("Dolphin", "PPSSPP"), savedNames())
     }
 
+    private val tagsField get() = composeRule.onNodeWithTag("tags_field")
+
+    @Test
+    fun tagsFieldIsBelowSourceWithHint() {
+        openAddScreen()
+
+        tagsField.assertTextContains("Tags")
+        composeRule.onNodeWithText("Separate tags with commas").assertIsDisplayed()
+        val source = sourceField.fetchSemanticsNode().boundsInRoot
+        val tags = tagsField.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("tags field is below the source field", tags.top >= source.bottom)
+    }
+
+    @Test
+    fun addWithTagsShowsThemInSettings() {
+        openAddScreen()
+        nameField.performTextInput("PPSSPP")
+        sourceField.performTextInput("https://github.com/hrydgard/ppsspp")
+        tagsField.performTextInput(" Sony , ,PSP,sony ")
+
+        accept.performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodes(hasText("Add a new source")).fetchSemanticsNodes().isEmpty()
+        }
+
+        composeRule.onNodeWithText("Sony, PSP").assertIsDisplayed()
+        assertEquals(listOf("Sony,PSP"), runBlocking { repository.observeSources().first().map { it.tags } })
+    }
+
+    @Test
+    fun tooManyTagsShowsErrorAndSavesNothing() {
+        openAddScreen()
+        nameField.performTextInput("PPSSPP")
+        sourceField.performTextInput("https://github.com/hrydgard/ppsspp")
+        tagsField.performTextInput((1..21).joinToString(",") { "t$it" })
+
+        accept.performClick()
+
+        composeRule.onNodeWithText("Use at most 20 tags of up to 30 characters each").assertIsDisplayed()
+        composeRule.onNodeWithText("Add a new source").assertIsDisplayed()
+        assertTrue(savedNames().isEmpty())
+    }
+
     @Test
     fun inputSurvivesRecreation() {
         openAddScreen()

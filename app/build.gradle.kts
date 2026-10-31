@@ -17,8 +17,8 @@ android {
         applicationId = "com.emutoolbox"
         minSdk = 29
         targetSdk = 37
-        versionCode = 7
-        versionName = "0.0.2"
+        versionCode = 8
+        versionName = "0.0.3"
 
         testInstrumentationRunner = "com.emutoolbox.HiltTestRunner"
     }
@@ -47,6 +47,9 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
+
+    // MigrationTestHelper reads the exported schemas from the test APK's assets.
+    sourceSets["androidTest"].assets.srcDir("$projectDir/schemas")
 
     packaging {
         resources {

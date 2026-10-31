@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.emutoolbox.R
+import com.emutoolbox.domain.formatTags
 import com.emutoolbox.ui.theme.PrimaryActionButton
 
 private val IconButtonWidth = 48.dp
@@ -115,7 +116,7 @@ fun SettingsContent(
                 )
                 else -> LazyColumn(Modifier.testTag("source_list")) {
                     items(sources, key = { it.id }) { row ->
-                        SourceTableRow(name = row.name, source = row.url, header = false) {
+                        SourceTableRow(name = row.name, source = row.url, header = false, tags = row.tags) {
                             Row {
                                 IconButton(onClick = { onEdit(row.id) }, modifier = Modifier.width(IconButtonWidth)) {
                                     Icon(
@@ -170,6 +171,7 @@ private fun SourceTableRow(
     name: String,
     source: String,
     header: Boolean,
+    tags: List<String> = emptyList(),
     trailing: @Composable () -> Unit,
 ) {
     val style = if (header) {
@@ -183,13 +185,23 @@ private fun SourceTableRow(
             .padding(vertical = if (header) 12.dp else 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = name,
-            style = style,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(end = 8.dp),
-        )
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(
+                text = name,
+                style = style,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (tags.isNotEmpty()) {
+                Text(
+                    text = formatTags(tags),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("source_tags"),
+                )
+            }
+        }
         Text(
             text = source,
             style = style,

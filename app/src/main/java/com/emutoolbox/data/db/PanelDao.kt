@@ -12,13 +12,13 @@ private const val SAME_REPO = "EXISTS (SELECT 1 FROM source WHERE id = :sourceId
 @Dao
 interface PanelDao {
     @Query(
-        "SELECT panel.*, source.name AS name, source.url AS url FROM panel " +
+        "SELECT panel.*, source.name AS name, source.url AS url, source.tags AS tags FROM panel " +
             "INNER JOIN source ON source.id = panel.sourceId ORDER BY source.createdAt, source.id",
     )
     fun observePanels(): Flow<List<PanelWithSource>>
 
     @Query(
-        "SELECT panel.*, source.name AS name, source.url AS url FROM panel " +
+        "SELECT panel.*, source.name AS name, source.url AS url, source.tags AS tags FROM panel " +
             "INNER JOIN source ON source.id = panel.sourceId WHERE panel.sourceId = :sourceId",
     )
     fun observePanel(sourceId: Long): Flow<PanelWithSource?>

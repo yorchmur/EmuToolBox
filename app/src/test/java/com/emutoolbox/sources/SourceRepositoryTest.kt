@@ -171,6 +171,59 @@ class SourceRepositoryTest {
     }
 
     @Test
+    fun `tags are saved normalised`() = runTest {
+        val id = (repository.add("PPSSPP", "https://github.com/hrydgard/ppsspp", " Sony , ,PSP,sony ") as AddSourceResult.Added).id
+
+        assertEquals("Sony,PSP", db.getById(id)!!.tags)
+
+        assertEquals(UpdateSourceResult.Updated, repository.update(id, "PPSSPP", "https://github.com/hrydgard/ppsspp", "Handheld, psp"))
+        assertEquals("Handheld,psp", db.getById(id)!!.tags)
+
+        assertEquals(UpdateSourceResult.Updated, repository.update(id, "PPSSPP", "https://github.com/hrydgard/ppsspp", " , "))
+        assertEquals("", db.getById(id)!!.tags)
+    }
+
+    @Test
+    fun `tag limit breach saves nothing`() = runTest {
+        val tooMany = (1..21).joinToString(",") { "t$it" }
+        val tooLong = "a".repeat(31)
+
+        assertEquals(AddSourceResult.TagsTooMany, repository.add("PPSSPP", "https://github.com/hrydgard/ppsspp", tooMany))
+        assertEquals(AddSourceResult.TagsTooMany, repository.add("PPSSPP", "https://github.com/hrydgard/ppsspp", tooLong))
+        assertTrue(db.getAll().isEmpty())
+
+        val id = add("PPSSPP", "https://github.com/hrydgard/ppsspp")
+        assertEquals(UpdateSourceResult.TagsTooMany, repository.update(id, "Renamed", "https://github.com/a/b", tooMany))
+        assertEquals(UpdateSourceResult.TagsTooMany, repository.update(id, "Renamed", "https://github.com/a/b", tooLong))
+        val saved = db.getById(id)!!
+        assertEquals("PPSSPP", saved.name)
+        assertEquals("hrydgard/ppsspp", saved.repoKey)
+        assertEquals("", saved.tags)
+    }
+
+    @Test
+    fun `tag-only edit keeps release information and is not a repository change`() = runTest {
+        val id = add("PPSSPP", "https://github.com/hrydgard/ppsspp")
+        check(id)
+        val before = db.panel(id)
+        val repoChanges = mutableListOf<Boolean>()
+        val recording = object : SourceDao by db {
+            override suspend fun updateSource(source: SourceEntity, repoChanged: Boolean): Boolean {
+                repoChanges += repoChanged
+                return db.updateSource(source, repoChanged)
+            }
+        }
+
+        val result = SourceRepository(recording, Clock.systemUTC()).update(id, "PPSSPP", "https://github.com/hrydgard/ppsspp", "Sony, PSP")
+
+        assertEquals(UpdateSourceResult.Updated, result)
+        assertEquals(listOf(false), repoChanges)
+        assertEquals("Sony,PSP", db.getById(id)!!.tags)
+        assertEquals(before, db.panel(id))
+        assertEquals(listOf("a.apk"), db.assetsOf(id).map { it.name })
+    }
+
+    @Test
     fun `unique index violation on update is reported as duplicate`() = runTest {
         val id = add("PPSSPP", "https://github.com/hrydgard/ppsspp")
         val racing = object : SourceDao by db {

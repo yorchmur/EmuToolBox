@@ -3,8 +3,10 @@ package com.emutoolbox.sources
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -19,7 +21,7 @@ class SettingsScreenTest {
     @get:Rule val composeRule = createComposeRule()
 
     private val rows = mutableStateListOf(
-        SourceRow(1, "PPSSPP", "https://github.com/hrydgard/ppsspp"),
+        SourceRow(1, "PPSSPP", "https://github.com/hrydgard/ppsspp", listOf("Sony", "PSP")),
         SourceRow(2, "Dolphin", "https://github.com/dolphin-emu/dolphin"),
     )
 
@@ -95,6 +97,40 @@ class SettingsScreenTest {
         composeRule.onNodeWithText("Name").assertIsDisplayed()
         composeRule.onNodeWithText("Add").assertIsDisplayed()
         composeRule.onNodeWithText("No sources yet. Tap Add to watch a GitHub repository.").assertIsDisplayed()
+    }
+
+    @Test
+    fun tagsAreShownUnderTheName() {
+        show()
+
+        val name = composeRule.onNodeWithText("PPSSPP").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val tags = composeRule.onNodeWithText("Sony, PSP").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val source = composeRule.onNodeWithText("https://github.com/hrydgard/ppsspp").fetchSemanticsNode().boundsInRoot
+        assertTrue("tags line is below the name", tags.top >= name.bottom)
+        assertEquals("tags line starts with the name", name.left, tags.left, 1f)
+        assertTrue("tags line stays in the Name column", tags.right <= source.left)
+    }
+
+    @Test
+    fun rowWithoutTagsHasNoTagsLine() {
+        show(listOf(SourceRow(2, "Dolphin", "https://github.com/dolphin-emu/dolphin")))
+
+        composeRule.onNodeWithText("Dolphin").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("source_tags").assertCountEquals(0)
+    }
+
+    @Test
+    fun longTagListStaysOnOneLine() {
+        val tags = (1..12).map { "Handheld$it" }
+        show(listOf(SourceRow(3, "Long", "https://github.com/a/b", tags)))
+
+        val node = composeRule.onNodeWithText(tags.joinToString(", ")).fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        val layout = results.single()
+
+        assertEquals(1, layout.lineCount)
+        assertTrue("Expected an ellipsis", layout.isLineEllipsized(0))
     }
 
     @Test

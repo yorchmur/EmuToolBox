@@ -1,9 +1,11 @@
 package com.emutoolbox.updates
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -11,18 +13,25 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.materialIcon
+import androidx.compose.material.icons.materialPath
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -30,6 +39,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -39,6 +51,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,6 +79,7 @@ fun AppsScreen(
         state = state,
         onOpenDrawer = onOpenDrawer,
         onRefresh = viewModel::refresh,
+        onSelectTag = viewModel::selectTag,
         onOpenSettings = onOpenSettings,
         onOpenDetails = onOpenDetails,
     )
@@ -77,6 +91,7 @@ fun AppsContent(
     state: AppsUiState,
     onOpenDrawer: () -> Unit,
     onRefresh: () -> Unit,
+    onSelectTag: (String?) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenDetails: (Long) -> Unit,
 ) {
@@ -90,15 +105,18 @@ fun AppsContent(
                     }
                 },
                 actions = {
+                    FilterButton(tags = state.availableTags, selected = state.selectedTag, onSelect = onSelectTag)
                     RefreshButton(isRefreshing = state.isRefreshing, onRefresh = onRefresh)
-                    UpdateCounter(count = state.updateCount, modifier = Modifier.padding(horizontal = 12.dp))
+                    // Narrow padding keeps the title on one line at 320dp next to the filter button.
+                    UpdateCounter(count = state.updateCount, modifier = Modifier.padding(horizontal = 4.dp))
                 },
             )
         },
     ) { padding ->
         when {
             state.isLoading -> Unit
-            state.panels.isEmpty() -> EmptyState(onOpenSettings, Modifier.padding(padding))
+            !state.hasAnyPanels -> EmptyState(onOpenSettings, Modifier.padding(padding))
+            state.panels.isEmpty() -> NoMatchState(Modifier.padding(padding))
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize().testTag("panel_list"),
                 contentPadding = PaddingValues(
@@ -109,10 +127,108 @@ fun AppsContent(
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                state.selectedTag?.let { tag ->
+                    item(key = "selected_tag") {
+                        Text(
+                            text = stringResource(R.string.apps_filter_tag, tag),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("selected_tag"),
+                        )
+                    }
+                }
                 items(state.panels, key = { it.sourceId }) { panel ->
                     Panel(panel = panel, onOpenDetails = { onOpenDetails(panel.sourceId) })
                 }
             }
+        }
+    }
+}
+
+/**
+ * Plain dark icon while "All" is chosen; filled Start/Select grey with a white icon while a tag is
+ * selected, so the two states differ by fill and not only by colour.
+ */
+@Composable
+private fun FilterButton(tags: List<String>, selected: String?, onSelect: (String?) -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val description = selected
+        ?.let { stringResource(R.string.apps_filtered_by, it) }
+        ?: stringResource(R.string.apps_filter)
+    val modifier = Modifier.testTag("filter_button")
+    Box {
+        if (selected == null) {
+            IconButton(
+                onClick = { expanded = true },
+                colors = IconButtonDefaults.iconButtonColors(contentColor = colors.onSurface),
+                modifier = modifier,
+            ) {
+                Icon(FilterListIcon, contentDescription = description)
+            }
+        } else {
+            FilledIconButton(
+                onClick = { expanded = true },
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = colors.secondary,
+                    contentColor = colors.onSecondary,
+                ),
+                modifier = modifier,
+            ) {
+                Icon(FilterListIcon, contentDescription = description)
+            }
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            FilterMenuItem(stringResource(R.string.apps_filter_all), current = selected == null) {
+                expanded = false
+                onSelect(null)
+            }
+            tags.forEach { tag ->
+                FilterMenuItem(tag, current = tag == selected) {
+                    expanded = false
+                    onSelect(tag)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilterMenuItem(text: String, current: Boolean, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(text) },
+        onClick = onClick,
+        leadingIcon = {
+            if (current) {
+                Icon(Icons.Filled.Check, contentDescription = null)
+            } else {
+                Spacer(Modifier.size(24.dp))
+            }
+        },
+        modifier = Modifier.semantics { selected = current },
+    )
+}
+
+/** The Material "filter list" icon, which is not in the core icon set. */
+private val FilterListIcon: ImageVector by lazy {
+    materialIcon(name = "Filled.FilterList") {
+        materialPath {
+            moveTo(10f, 18f)
+            horizontalLineToRelative(4f)
+            verticalLineToRelative(-2f)
+            horizontalLineToRelative(-4f)
+            close()
+            moveTo(3f, 6f)
+            verticalLineToRelative(2f)
+            horizontalLineToRelative(18f)
+            verticalLineToRelative(-2f)
+            close()
+            moveTo(6f, 13f)
+            horizontalLineToRelative(12f)
+            verticalLineToRelative(-2f)
+            horizontalLineTo(6f)
+            close()
         }
     }
 }
@@ -161,6 +277,21 @@ private fun UpdateCounter(count: Int, modifier: Modifier = Modifier) {
             text = count.toString(),
             style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun NoMatchState(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = stringResource(R.string.apps_no_match),
+            style = MaterialTheme.typography.bodyLarge,
+            textAlign = TextAlign.Center,
         )
     }
 }

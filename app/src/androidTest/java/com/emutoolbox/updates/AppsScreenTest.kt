@@ -5,8 +5,11 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -33,6 +36,7 @@ class AppsScreenTest {
     private var refreshes = 0
     private var openedDetails: Long? = null
     private var openedSettings = false
+    private val selectedTags = mutableListOf<String?>()
 
     private fun show(state: AppsUiState) = composeRule.setContent {
         EmuToolBoxTheme {
@@ -40,6 +44,7 @@ class AppsScreenTest {
                 state = state,
                 onOpenDrawer = {},
                 onRefresh = { refreshes++ },
+                onSelectTag = { selectedTags += it },
                 onOpenSettings = { openedSettings = true },
                 onOpenDetails = { openedDetails = it },
             )
@@ -52,7 +57,8 @@ class AppsScreenTest {
         status: PanelStatus,
         latest: String? = "v1.19",
         failure: CheckError? = null,
-    ) = PanelUi(id, name, latest, status, failure)
+        tags: List<String> = emptyList(),
+    ) = PanelUi(id, name, latest, status, failure, tags)
 
     private fun panelNode(id: Long, text: String) =
         composeRule.onNode(hasText(text) and hasParentPanel(id), useUnmergedTree = true)
@@ -199,5 +205,128 @@ class AppsScreenTest {
         composeRule.onNodeWithTag("refresh_button").performClick()
 
         assertEquals(1, refreshes)
+    }
+
+    private val filterButton get() = composeRule.onNodeWithTag("filter_button")
+
+    private fun taggedState(selected: String? = null) = AppsUiState(
+        panels = listOf(
+            panel(1, "PPSSPP", PanelStatus.UP_TO_DATE, tags = listOf("Sony")),
+            panel(2, "Dolphin", PanelStatus.UP_TO_DATE, tags = listOf("Nintendo")),
+        ).filter { selected == null || selected in it.tags },
+        isLoading = false,
+        availableTags = listOf("Nintendo", "Sony"),
+        selectedTag = selected,
+        hasAnyPanels = true,
+    )
+
+    private fun assertTouchTargetIs48dp() {
+        val touch = filterButton.fetchSemanticsNode().touchBoundsInRoot
+        val min = with(composeRule.density) { 48.dp.toPx() } - 1
+        assertTrue("touch target ${touch.width}x${touch.height}px is at least 48dp", touch.width >= min && touch.height >= min)
+    }
+
+    /** Samples the button 8dp in from its left edge: inside the 40dp fill, outside the icon. */
+    private fun assertFilterFill(expected: Color) {
+        val image = filterButton.captureToImage()
+        val x = with(composeRule.density) { 8.dp.roundToPx() }
+        val actual = Color(image.asAndroidBitmap().getPixel(x, image.height / 2))
+        val tolerance = 4 / 255f
+        assertTrue(
+            "filter fill $actual, expected $expected",
+            abs(actual.red - expected.red) <= tolerance &&
+                abs(actual.green - expected.green) <= tolerance &&
+                abs(actual.blue - expected.blue) <= tolerance,
+        )
+    }
+
+    @Test
+    fun filterButtonIsLeftOfRefresh() {
+        show(taggedState())
+
+        val filter = filterButton.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val refresh = composeRule.onNodeWithTag("refresh_button").fetchSemanticsNode().boundsInRoot
+        val counter = composeRule.onNodeWithTag("update_counter").fetchSemanticsNode().boundsInRoot
+        assertTrue("filter is left of Refresh", filter.right <= refresh.left)
+        assertTrue("Refresh is left of the counter", refresh.right <= counter.left)
+        assertTouchTargetIs48dp()
+    }
+
+    @Test
+    fun activeFilterKeepsA48dpTouchTarget() {
+        show(taggedState(selected = "Sony"))
+
+        assertTouchTargetIs48dp()
+    }
+
+    @Test
+    fun inactiveFilterIsUnfilledAndNamedFilterByTag() {
+        show(taggedState())
+
+        filterButton.assertContentDescriptionEquals("Filter by tag")
+        assertFilterFill(GameBoy.Body)
+        composeRule.onNodeWithTag("selected_tag").assertDoesNotExist()
+    }
+
+    @Test
+    fun activeFilterIsFilledGreyAndShowsTagLine() {
+        show(taggedState(selected = "Sony"))
+
+        filterButton.assertContentDescriptionEquals("Filtered by Sony")
+        assertFilterFill(GameBoy.StartSelectGrey)
+        val line = composeRule.onNodeWithText("Tag: Sony").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val panel = composeRule.onNodeWithTag("panel_1").fetchSemanticsNode().boundsInRoot
+        assertTrue("tag line is above the panels", line.bottom <= panel.top)
+        composeRule.onNodeWithTag("panel_2").assertDoesNotExist()
+    }
+
+    @Test
+    fun menuListsAllFirstThenTagsWithTheCurrentChoiceMarked() {
+        show(taggedState(selected = "Sony"))
+
+        filterButton.performClick()
+
+        val all = composeRule.onNode(hasText("All") and hasClickAction()).assertIsDisplayed()
+        val nintendo = composeRule.onNode(hasText("Nintendo") and hasClickAction()).assertIsDisplayed()
+        val sony = composeRule.onNode(hasText("Sony") and hasClickAction()).assertIsSelected()
+        all.assertIsNotSelected()
+        nintendo.assertIsNotSelected()
+        val allTop = all.fetchSemanticsNode().boundsInRoot.top
+        val nintendoTop = nintendo.fetchSemanticsNode().boundsInRoot.top
+        assertTrue("All first, then alphabetical", allTop < nintendoTop && nintendoTop < sony.fetchSemanticsNode().boundsInRoot.top)
+
+        all.performClick()
+
+        assertEquals(listOf<String?>(null), selectedTags)
+        composeRule.onNode(hasText("Nintendo") and hasClickAction()).assertDoesNotExist()
+    }
+
+    @Test
+    fun menuWithoutTagsShowsOnlyAll() {
+        show(AppsUiState(panels = listOf(panel(1, "PPSSPP", PanelStatus.UP_TO_DATE)), isLoading = false))
+
+        filterButton.performClick()
+
+        composeRule.onNode(hasText("All") and hasClickAction()).assertIsSelected()
+        composeRule.onNode(hasText("Sony") and hasClickAction()).assertDoesNotExist()
+    }
+
+    @Test
+    fun choosingATagReportsIt() {
+        show(taggedState())
+
+        filterButton.performClick()
+        composeRule.onNode(hasText("Nintendo") and hasClickAction()).performClick()
+
+        assertEquals(listOf<String?>("Nintendo"), selectedTags)
+    }
+
+    @Test
+    fun noMatchMessageReplacesTheSettingsEmptyState() {
+        show(AppsUiState(panels = emptyList(), isLoading = false, hasAnyPanels = true))
+
+        composeRule.onNodeWithText("No apps match the filter.").assertIsDisplayed()
+        composeRule.onNodeWithText("Open Settings").assertDoesNotExist()
+        composeRule.onNodeWithText("No apps yet. Add a source in Settings, then tap Refresh.").assertDoesNotExist()
     }
 }

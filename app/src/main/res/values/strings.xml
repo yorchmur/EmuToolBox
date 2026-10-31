@@ -31,6 +31,9 @@
     <string name="add_source_cancel">Cancel</string>
     <string name="add_source_error_invalid">Enter an https GitHub repository URL, such as https://github.com/owner/repo</string>
     <string name="add_source_error_duplicate">This repository is already in the list</string>
+    <string name="add_source_tags">Tags</string>
+    <string name="add_source_tags_hint">Separate tags with commas</string>
+    <string name="add_source_error_tags">Use at most 20 tags of up to 30 characters each</string>
 
     <!-- Edit source -->
     <string name="edit_source_title">Edit source</string>
@@ -45,6 +48,11 @@
     </plurals>
     <string name="apps_empty">No apps yet. Add a source in Settings, then tap Refresh.</string>
     <string name="apps_open_settings">Open Settings</string>
+    <string name="apps_filter">Filter by tag</string>
+    <string name="apps_filtered_by">Filtered by %1$s</string>
+    <string name="apps_filter_all">All</string>
+    <string name="apps_filter_tag">Tag: %1$s</string>
+    <string name="apps_no_match">No apps match the filter.</string>
     <string name="apps_details">Details</string>
     <string name="apps_new_version">New version: %1$s</string>
     <string name="sign_update_available">Update available</string>

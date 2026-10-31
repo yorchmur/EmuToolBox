@@ -199,6 +199,21 @@ class AppDatabaseTest {
     }
 
     @Test
+    fun tagsUpdateRoundTripsAndReachesPanels() = runTest {
+        val id = checkedSource()
+        val before = panels.observePanel(id).first()!!.panel
+        assertEquals("", sources.getById(id)!!.tags)
+
+        assertTrue(sources.updateSource(sources.getById(id)!!.copy(tags = "Sony,PSP"), repoChanged = false))
+
+        assertEquals("Sony,PSP", sources.getById(id)!!.tags)
+        val row = panels.observePanels().first().single()
+        assertEquals("Sony,PSP", row.tags)
+        assertEquals(before, row.panel)
+        assertEquals("Sony,PSP", panels.observePanel(id).first()!!.tags)
+    }
+
+    @Test
     fun editedSourceKeepsItsPosition() = runTest {
         sources.insert(source("first", createdAt = 10))
         val middle = sources.insert(source("second", createdAt = 20))

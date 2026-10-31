@@ -18,6 +18,8 @@ data class SourceEntity(
     /** `lowercase(owner/repo)`; unique so duplicates are rejected by the database too. */
     val repoKey: String,
     val createdAt: Long,
+    /** Normalised tags joined with `,` (see `encodeTags`); empty when the source has none. */
+    @ColumnInfo(defaultValue = "") val tags: String = "",
 )
 
 /** Error kinds stored in [PanelEntity.errorKind]. */
@@ -71,6 +73,7 @@ data class PanelWithSource(
     @Embedded val panel: PanelEntity,
     @ColumnInfo(name = "name") val name: String,
     @ColumnInfo(name = "url") val url: String,
+    @ColumnInfo(name = "tags") val tags: String,
 )
 
 data class PendingDownload(

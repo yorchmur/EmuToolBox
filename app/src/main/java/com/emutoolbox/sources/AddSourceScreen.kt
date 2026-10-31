@@ -52,6 +52,7 @@ fun AddSourceScreen(
         state = state,
         onNameChange = viewModel::onNameChange,
         onSourceChange = viewModel::onSourceChange,
+        onTagsChange = viewModel::onTagsChange,
         onAccept = viewModel::accept,
         onCancel = dropUnlessResumed { onClose() },
     )
@@ -63,6 +64,7 @@ fun AddSourceContent(
     state: AddSourceUiState,
     onNameChange: (String) -> Unit,
     onSourceChange: (String) -> Unit,
+    onTagsChange: (String) -> Unit,
     onAccept: () -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -114,9 +116,28 @@ fun AddSourceContent(
                 singleLine = true,
                 isError = error != null,
                 supportingText = error?.let { { Text(it) } },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
                 colors = gameBoyTextFieldColors(),
                 modifier = Modifier.fillMaxWidth().testTag("source_field"),
+            )
+            OutlinedTextField(
+                value = state.tags,
+                onValueChange = onTagsChange,
+                label = { Text(stringResource(R.string.add_source_tags)) },
+                singleLine = true,
+                isError = state.tagsError,
+                supportingText = {
+                    Text(
+                        if (state.tagsError) {
+                            stringResource(R.string.add_source_error_tags)
+                        } else {
+                            stringResource(R.string.add_source_tags_hint)
+                        },
+                    )
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                colors = gameBoyTextFieldColors(),
+                modifier = Modifier.fillMaxWidth().testTag("tags_field"),
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),

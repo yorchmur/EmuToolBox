@@ -58,11 +58,14 @@ class FakeDatabase : SourceDao, PanelDao {
         repo: String,
         url: String,
         repoKey: String,
+        tags: String,
     ): Int {
         if (sources.value.none { it.id == id }) return 0
         if (sources.value.any { it.id != id && it.repoKey == repoKey }) throw SQLiteConstraintException("UNIQUE repoKey")
         sources.update { list ->
-            list.map { if (it.id == id) it.copy(name = name, owner = owner, repo = repo, url = url, repoKey = repoKey) else it }
+            list.map {
+                if (it.id == id) it.copy(name = name, owner = owner, repo = repo, url = url, repoKey = repoKey, tags = tags) else it
+            }
         }
         return 1
     }
@@ -76,13 +79,13 @@ class FakeDatabase : SourceDao, PanelDao {
     // PanelDao
 
     override fun observePanels(): Flow<List<PanelWithSource>> = combine(sources, panels) { sources, panels ->
-        sources.sortedWith(sourceOrder).mapNotNull { s -> panels[s.id]?.let { PanelWithSource(it, s.name, s.url) } }
+        sources.sortedWith(sourceOrder).mapNotNull { s -> panels[s.id]?.let { PanelWithSource(it, s.name, s.url, s.tags) } }
     }
 
     override fun observePanel(sourceId: Long): Flow<PanelWithSource?> = combine(sources, panels) { sources, panels ->
         val source = sources.firstOrNull { it.id == sourceId }
         val panel = panels[sourceId]
-        if (source != null && panel != null) PanelWithSource(panel, source.name, source.url) else null
+        if (source != null && panel != null) PanelWithSource(panel, source.name, source.url, source.tags) else null
     }
 
     override fun observeAssets(sourceId: Long): Flow<List<ReleaseAssetEntity>> =

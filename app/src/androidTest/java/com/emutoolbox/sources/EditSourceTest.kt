@@ -88,6 +88,44 @@ class EditSourceTest {
         accept.assertIsEnabled()
     }
 
+    private val tagsField get() = composeRule.onNodeWithTag("tags_field")
+
+    @Test
+    fun editOpensWithSavedTags() {
+        runBlocking { repository.add("PPSSPP", "https://github.com/hrydgard/ppsspp", "Sony,PSP") }
+
+        openEdit("PPSSPP")
+
+        tagsField.assertTextContains("Sony, PSP")
+    }
+
+    @Test
+    fun clearingTagsRemovesTheTagsLine() {
+        runBlocking { repository.add("PPSSPP", "https://github.com/hrydgard/ppsspp", "Sony,PSP") }
+        openEdit("PPSSPP")
+
+        tagsField.performTextClearance()
+        accept.performClick()
+        waitUntilClosed()
+
+        composeRule.onNodeWithText("PPSSPP").assertIsDisplayed()
+        composeRule.onNodeWithText("Sony, PSP").assertDoesNotExist()
+        assertEquals(listOf(""), saved().map { it.tags })
+    }
+
+    @Test
+    fun tagLimitErrorWhileEditing() {
+        add("PPSSPP", "https://github.com/hrydgard/ppsspp")
+        openEdit("PPSSPP")
+
+        tagsField.performTextReplacement("a".repeat(31))
+        accept.performClick()
+
+        composeRule.onNodeWithText("Use at most 20 tags of up to 30 characters each").assertIsDisplayed()
+        composeRule.onNodeWithText("Edit source").assertIsDisplayed()
+        assertEquals(listOf(""), saved().map { it.tags })
+    }
+
     @Test
     fun blankNameDisablesAccept() {
         add("PPSSPP", "https://github.com/hrydgard/ppsspp")

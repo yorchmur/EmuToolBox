@@ -34,6 +34,7 @@ class UpdateDetectionTest {
         panel = PanelEntity(sourceId = id, latestTag = latest, previousTag = previous, errorKind = error),
         name = "App $id",
         url = "https://github.com/o/r$id",
+        tags = "",
     )
 
     @Test
@@ -68,6 +69,7 @@ class UpdateDetectionTest {
             PanelEntity(sourceId = 1, errorKind = PanelErrorKind.RATE_LIMITED, rateLimitResetAt = 42L),
             name = "A",
             url = "https://github.com/a/b",
+            tags = "",
         ).toUi()
         assertEquals(PanelStatus.NOT_CHECKED, rateLimited.status)
         assertEquals(CheckError.RateLimited(42L), rateLimited.failure)
@@ -76,6 +78,7 @@ class UpdateDetectionTest {
             PanelEntity(sourceId = 1, errorKind = PanelErrorKind.UNKNOWN, errorDetail = "502"),
             name = "A",
             url = "https://github.com/a/b",
+            tags = "",
         ).toUi()
         assertEquals(CheckError.Unknown(502), unknown.failure)
     }

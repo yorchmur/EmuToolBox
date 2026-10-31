@@ -1,0 +1,162 @@
+package com.emutoolbox.updates
+
+import androidx.lifecycle.SavedStateHandle
+import com.emutoolbox.domain.CheckResult
+import com.emutoolbox.domain.Release
+import com.emutoolbox.domain.ReleaseChecker
+import com.emutoolbox.sources.AddSourceResult
+import com.emutoolbox.sources.SourceRepository
+import com.emutoolbox.testing.FakeDatabase
+import com.emutoolbox.testing.MainDispatcherRule
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import java.time.Clock
+
+class AppsViewModelTest {
+    @get:Rule val mainDispatcherRule = MainDispatcherRule()
+
+    private val db = FakeDatabase()
+    private val sources = SourceRepository(db, Clock.systemUTC())
+    private val refresh = RefreshUseCase(db, db, ReleaseChecker { _, _ -> CheckResult.Success(Release("v1", "https://r", emptyList())) }, Clock.systemUTC())
+
+    private fun TestScope.viewModel(handle: SavedStateHandle = SavedStateHandle()): AppsViewModel {
+        val vm = AppsViewModel(db, refresh, handle)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
+        return vm
+    }
+
+    private suspend fun add(name: String, tags: String): Long {
+        val id = (sources.add(name, "https://github.com/o/${name.lowercase()}", tags) as AddSourceResult.Added).id
+        db.createMissingPanels()
+        return id
+    }
+
+    /** Gives [id] a release newer than the downloaded one. */
+    private suspend fun withUpdate(id: Long) {
+        db.recordSuccess(id, db.getById(id)!!.repoKey, "v2", "https://r", 1, emptyList())
+        db.putPanel(db.panel(id)!!.copy(previousTag = "v1"))
+    }
+
+    @Test
+    fun `tags are listed once ignoring case and sorted ignoring case`() = runTest {
+        add("A", "Sony")
+        add("B", "psp")
+        add("C", "Nintendo, sony")
+
+        val state = viewModel().uiState.value
+
+        assertEquals(listOf("Nintendo", "psp", "Sony"), state.availableTags)
+        assertNull(state.selectedTag)
+        assertEquals(3, state.panels.size)
+    }
+
+    @Test
+    fun `no tags anywhere lists none`() = runTest {
+        add("A", "")
+
+        assertEquals(emptyList<String>(), viewModel().uiState.value.availableTags)
+    }
+
+    @Test
+    fun `source without a panel offers no tags`() = runTest {
+        add("A", "Sony")
+        sources.add("Sega", "https://github.com/o/sega", "Sega")
+
+        assertEquals(listOf("Sony"), viewModel().uiState.value.availableTags)
+    }
+
+    @Test
+    fun `choosing a tag filters ignoring case and All restores every panel`() = runTest {
+        add("A", "Sony")
+        add("B", "Nintendo")
+        add("C", "SONY, PSP")
+        val vm = viewModel()
+
+        vm.selectTag("sony")
+
+        val filtered = vm.uiState.value
+        assertEquals(listOf("A", "C"), filtered.panels.map { it.name })
+        assertEquals("Sony", filtered.selectedTag)
+        assertTrue(filtered.hasAnyPanels)
+
+        vm.selectTag(null)
+
+        assertEquals(listOf("A", "B", "C"), vm.uiState.value.panels.map { it.name })
+        assertNull(vm.uiState.value.selectedTag)
+    }
+
+    @Test
+    fun `counter counts only the panels shown`() = runTest {
+        val sony = add("A", "Sony")
+        val other = add("B", "Nintendo")
+        withUpdate(sony)
+        withUpdate(other)
+        val vm = viewModel()
+        assertEquals(2, vm.uiState.value.updateCount)
+
+        vm.selectTag("Sony")
+
+        assertEquals(1, vm.uiState.value.updateCount)
+    }
+
+    @Test
+    fun `selection falls back to All when its last source is deleted`() = runTest {
+        add("A", "Sony")
+        val sega = add("B", "Sega")
+        val vm = viewModel()
+        vm.selectTag("Sega")
+        assertEquals(listOf("B"), vm.uiState.value.panels.map { it.name })
+
+        sources.delete(sega)
+
+        assertNull(vm.uiState.value.selectedTag)
+        assertEquals(listOf("A"), vm.uiState.value.panels.map { it.name })
+    }
+
+    @Test
+    fun `selection falls back to All when the tag is edited away`() = runTest {
+        add("A", "Sony")
+        val sega = add("B", "Sega")
+        val vm = viewModel()
+        vm.selectTag("Sega")
+
+        sources.update(sega, "B", "https://github.com/o/b", "")
+
+        assertNull(vm.uiState.value.selectedTag)
+        assertEquals(listOf("A", "B"), vm.uiState.value.panels.map { it.name })
+    }
+
+    @Test
+    fun `new view model over the same saved state keeps the selection`() = runTest {
+        add("A", "Sony")
+        add("B", "Nintendo")
+        val handle = SavedStateHandle()
+        viewModel(handle).selectTag("Sony")
+
+        val restored = viewModel(handle).uiState.value
+
+        assertEquals("Sony", restored.selectedTag)
+        assertEquals(listOf("A"), restored.panels.map { it.name })
+    }
+
+    @Test
+    fun `hasAnyPanels counts panels before filtering`() = runTest {
+        val vm = viewModel()
+        assertFalse(vm.uiState.value.hasAnyPanels)
+
+        add("A", "Sony")
+        add("B", "")
+        vm.selectTag("Sony")
+
+        assertTrue(vm.uiState.value.hasAnyPanels)
+        assertEquals(listOf("A"), vm.uiState.value.panels.map { it.name })
+    }
+}

@@ -1,0 +1,16 @@
+-Tags need to be added to the items in the lists
+--Add a new field to the elements in the Settings list besides Name and Source.
+---Name: Tags.
+---This is a text field to add tags, each tag is separated by a coma.
+---The field can contain multiple tags.
+-User can filter items in the Apps screen by tag.
+--Add a filter button to the left of the refresh button.
+---Clicking on the filter button will show a drop-down list with all the tags.
+----Clicking on a tag will filter the items and show only the one with the selected tag.
+---The drop-down list must also have an option called All.
+----Clicking on the All button will remove all filters and show all items.
+-In the Apps screen, the number showing the number of updates must be clickable.
+--Clicking on it will filter the items in the list, showing only the items with new updates available.
+--When this filter is active the number must be visually different to show that the filter is active.
+--Clicking on it again will remove the filter.
+--This filter is independent of the new filter button.

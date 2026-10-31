@@ -193,6 +193,68 @@ class AddSourceViewModelTest {
     }
 
     @Test
+    fun `edit mode is prefilled with the saved tags`() = runTest {
+        val id = (repository.add("PPSSPP", "https://github.com/hrydgard/ppsspp", "Sony,PSP") as AddSourceResult.Added).id
+
+        assertEquals("Sony, PSP", editViewModel(id).uiState.value.tags)
+    }
+
+    @Test
+    fun `recreated form keeps the typed tags`() = runTest {
+        val id = saved("PPSSPP", "https://github.com/hrydgard/ppsspp")
+        val handle = SavedStateHandle(mapOf(AddSource.SOURCE_ID to id))
+        editViewModel(id, handle).onTagsChange("Sony, Hand")
+
+        assertEquals("Sony, Hand", editViewModel(id, handle).uiState.value.tags)
+
+        val addHandle = SavedStateHandle()
+        viewModel(addHandle).onTagsChange("Nintendo")
+        assertEquals("Nintendo", viewModel(addHandle).uiState.value.tags)
+    }
+
+    @Test
+    fun `too many tags show the limits error, keep the form open and clear on typing`() = runTest {
+        val vm = viewModel()
+        vm.onNameChange("PPSSPP")
+        vm.onSourceChange("https://github.com/hrydgard/ppsspp")
+        vm.onTagsChange((1..21).joinToString(", ") { "t$it" })
+
+        vm.accept()
+
+        assertTrue(vm.uiState.value.tagsError)
+        assertNull(vm.uiState.value.sourceError)
+        assertFalse(vm.uiState.value.isSaved)
+        assertTrue(db.getAll().isEmpty())
+
+        vm.onTagsChange("Sony")
+
+        assertFalse(vm.uiState.value.tagsError)
+    }
+
+    @Test
+    fun `tags are saved with the source`() = runTest {
+        val vm = viewModel()
+        vm.onNameChange("PPSSPP")
+        vm.onSourceChange("https://github.com/hrydgard/ppsspp")
+        vm.onTagsChange(" Sony , ,PSP,sony ")
+
+        vm.accept()
+
+        assertTrue(vm.uiState.value.isSaved)
+        assertEquals("Sony,PSP", db.getAll().single().tags)
+    }
+
+    @Test
+    fun `tags alone do not enable Accept`() {
+        val vm = viewModel()
+        vm.onTagsChange("Sony")
+        assertFalse(vm.uiState.value.canAccept)
+
+        vm.onSourceChange("https://github.com/hrydgard/ppsspp")
+        assertFalse("name still empty", vm.uiState.value.canAccept)
+    }
+
+    @Test
     fun `missing source closes the edit form`() = runTest {
         assertTrue(editViewModel(42).uiState.value.isSaved)
     }
