@@ -148,6 +148,23 @@ class AppsViewModelTest {
     }
 
     @Test
+    fun `fresh launch starts on All with the updates filter off`() = runTest {
+        withUpdate(add("A", "Sony"))
+        add("B", "Nintendo")
+        viewModel().apply {
+            selectTag("Sony")
+            toggleUpdatesOnly()
+        }
+
+        // A launch from the launcher gets an empty SavedStateHandle; nothing else stores the filters.
+        val relaunched = viewModel().uiState.value
+
+        assertNull(relaunched.selectedTag)
+        assertFalse(relaunched.updatesOnly)
+        assertEquals(listOf("A", "B"), relaunched.panels.map { it.name })
+    }
+
+    @Test
     fun `hasAnyPanels counts panels before filtering`() = runTest {
         val vm = viewModel()
         assertFalse(vm.uiState.value.hasAnyPanels)
@@ -158,5 +175,98 @@ class AppsViewModelTest {
 
         assertTrue(vm.uiState.value.hasAnyPanels)
         assertEquals(listOf("A"), vm.uiState.value.panels.map { it.name })
+    }
+
+    @Test
+    fun `updates filter shows only panels with an update and off restores the list`() = runTest {
+        val upToDate = add("A", "")
+        withUpdate(add("B", ""))
+        add("C", "")
+        withUpdate(add("D", ""))
+        db.recordSuccess(upToDate, db.getById(upToDate)!!.repoKey, "v1", "https://r", 1, emptyList())
+        db.putPanel(db.panel(upToDate)!!.copy(previousTag = "v1"))
+        val vm = viewModel()
+        assertEquals(PanelStatus.UP_TO_DATE, vm.uiState.value.panels.first().status)
+        assertEquals(PanelStatus.NOT_CHECKED, vm.uiState.value.panels[2].status)
+        assertFalse(vm.uiState.value.updatesOnly)
+
+        vm.toggleUpdatesOnly()
+
+        val on = vm.uiState.value
+        assertTrue(on.updatesOnly)
+        assertEquals(listOf("B", "D"), on.panels.map { it.name })
+        assertEquals(2, on.updateCount)
+
+        vm.toggleUpdatesOnly()
+
+        assertFalse(vm.uiState.value.updatesOnly)
+        assertEquals(listOf("A", "B", "C", "D"), vm.uiState.value.panels.map { it.name })
+    }
+
+    @Test
+    fun `both filters on show panels with the tag and an update`() = runTest {
+        val sonyUpdate = add("A", "Sony")
+        add("B", "Sony")
+        withUpdate(add("C", "Nintendo"))
+        withUpdate(sonyUpdate)
+        val vm = viewModel()
+
+        vm.selectTag("Sony")
+        vm.toggleUpdatesOnly()
+
+        assertEquals(listOf("A"), vm.uiState.value.panels.map { it.name })
+        assertEquals(1, vm.uiState.value.updateCount)
+    }
+
+    @Test
+    fun `choosing All keeps the updates filter and toggling keeps the tag`() = runTest {
+        withUpdate(add("A", "Sony"))
+        add("B", "Sony")
+        withUpdate(add("C", "Nintendo"))
+        val vm = viewModel()
+        vm.selectTag("Sony")
+        vm.toggleUpdatesOnly()
+
+        vm.selectTag(null)
+
+        assertTrue(vm.uiState.value.updatesOnly)
+        assertEquals(listOf("A", "C"), vm.uiState.value.panels.map { it.name })
+
+        vm.selectTag("Sony")
+        vm.toggleUpdatesOnly()
+
+        assertEquals("Sony", vm.uiState.value.selectedTag)
+        assertEquals(listOf("A", "B"), vm.uiState.value.panels.map { it.name })
+    }
+
+    @Test
+    fun `updates filter stays on when the last update is downloaded`() = runTest {
+        val id = add("A", "")
+        withUpdate(id)
+        val vm = viewModel()
+        vm.toggleUpdatesOnly()
+        assertEquals(listOf("A"), vm.uiState.value.panels.map { it.name })
+
+        db.setPendingDownload(id, 7, "v2")
+        db.completePendingDownload(id, 7)
+
+        val state = vm.uiState.value
+        assertTrue(state.updatesOnly)
+        assertEquals(0, state.updateCount)
+        assertTrue(state.panels.isEmpty())
+        assertTrue(state.hasAnyPanels)
+    }
+
+    @Test
+    fun `new view model over the same saved state keeps the updates filter`() = runTest {
+        withUpdate(add("A", ""))
+        add("B", "")
+        val handle = SavedStateHandle()
+        viewModel(handle).toggleUpdatesOnly()
+
+        val restored = viewModel(handle).uiState.value
+
+        assertTrue(restored.updatesOnly)
+        assertEquals(listOf("A"), restored.panels.map { it.name })
     }
 }

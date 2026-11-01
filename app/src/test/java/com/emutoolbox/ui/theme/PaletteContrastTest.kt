@@ -34,6 +34,7 @@ class PaletteContrastTest {
         ContrastPair("white on lettering blue", GameBoy.White, GameBoy.ButtonLetterBlue, text),
         ContrastPair("lettering blue on body", GameBoy.ButtonLetterBlue, GameBoy.Body, nonText),
         ContrastPair("ink icon on body", GameBoy.Ink, GameBoy.Body, nonText),
+        ContrastPair("ink ring on body", GameBoy.Ink, GameBoy.Body, nonText),
     )
 
     @Test

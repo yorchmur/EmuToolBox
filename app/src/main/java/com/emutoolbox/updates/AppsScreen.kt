@@ -1,5 +1,6 @@
 package com.emutoolbox.updates
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
@@ -49,10 +52,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -80,6 +85,7 @@ fun AppsScreen(
         onOpenDrawer = onOpenDrawer,
         onRefresh = viewModel::refresh,
         onSelectTag = viewModel::selectTag,
+        onToggleUpdatesOnly = viewModel::toggleUpdatesOnly,
         onOpenSettings = onOpenSettings,
         onOpenDetails = onOpenDetails,
     )
@@ -92,6 +98,7 @@ fun AppsContent(
     onOpenDrawer: () -> Unit,
     onRefresh: () -> Unit,
     onSelectTag: (String?) -> Unit,
+    onToggleUpdatesOnly: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenDetails: (Long) -> Unit,
 ) {
@@ -107,8 +114,11 @@ fun AppsContent(
                 actions = {
                     FilterButton(tags = state.availableTags, selected = state.selectedTag, onSelect = onSelectTag)
                     RefreshButton(isRefreshing = state.isRefreshing, onRefresh = onRefresh)
-                    // Narrow padding keeps the title on one line at 320dp next to the filter button.
-                    UpdateCounter(count = state.updateCount, modifier = Modifier.padding(horizontal = 4.dp))
+                    UpdateCounter(
+                        count = state.updateCount,
+                        active = state.updatesOnly,
+                        onToggle = onToggleUpdatesOnly,
+                    )
                 },
             )
         },
@@ -261,23 +271,57 @@ private fun RefreshButton(isRefreshing: Boolean, onRefresh: () -> Unit) {
     }
 }
 
+/**
+ * A switch for the updates filter. While [active] it adds an ink ring outside the fill and a filter
+ * icon before the number, so the state differs by shape; the fill follows [count] either way.
+ */
 @Composable
-private fun UpdateCounter(count: Int, modifier: Modifier = Modifier) {
+private fun UpdateCounter(count: Int, active: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     val description = pluralStringResource(R.plurals.apps_update_count, count, count)
+    val stateText = stringResource(if (active) R.string.apps_updates_filter_on else R.string.apps_updates_filter_off)
     val colors = MaterialTheme.colorScheme
     // No scheme role is free for the lettering blue, so read the palette directly (see GameBoy).
-    Badge(
-        containerColor = if (count > 0) GameBoy.ButtonLetterBlue else colors.surfaceVariant,
-        contentColor = if (count > 0) GameBoy.White else colors.onSurfaceVariant,
+    val contentColor = if (count > 0) GameBoy.White else colors.onSurfaceVariant
+    // Narrow padding keeps the title on one line at 320dp next to the filter button. While active,
+    // the ring and icon take the room of the outer and digit padding instead of adding to it.
+    val gap = if (active) 0.dp else 4.dp
+    // No minimumInteractiveComponentSize: it would widen the layout and wrap the title at 320dp.
+    // Compose still extends the clickable's touch area to 48dp around the badge.
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = modifier
+            .padding(horizontal = gap)
             .testTag("update_counter")
-            .clearAndSetSemantics { contentDescription = description },
+            .toggleable(value = active, role = Role.Switch, onValueChange = { onToggle() })
+            .semantics {
+                contentDescription = description
+                stateDescription = stateText
+            },
     ) {
-        Text(
-            text = count.toString(),
-            style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-        )
+        // The ring sits outside the fill so the fill samples in the badge's left padding stay true.
+        val ring = if (active) Modifier.border(2.dp, GameBoy.Ink, CircleShape).padding(2.dp) else Modifier
+        Box(ring) {
+            Badge(
+                containerColor = if (count > 0) GameBoy.ButtonLetterBlue else colors.surfaceVariant,
+                contentColor = contentColor,
+                modifier = Modifier.testTag("update_counter_badge"),
+            ) {
+                if (active) {
+                    Icon(
+                        FilterListIcon,
+                        contentDescription = null,
+                        tint = contentColor,
+                        modifier = Modifier.size(14.dp).testTag("update_counter_filter_icon"),
+                    )
+                }
+                Text(
+                    text = count.toString(),
+                    style = MaterialTheme.typography.labelLarge,
+                    // The description already says the number.
+                    modifier = Modifier.padding(horizontal = gap, vertical = 2.dp).clearAndSetSemantics {},
+                )
+            }
+        }
     }
 }
 

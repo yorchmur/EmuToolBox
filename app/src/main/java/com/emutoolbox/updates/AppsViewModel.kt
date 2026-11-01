@@ -31,7 +31,7 @@ data class PanelUi(
 )
 
 data class AppsUiState(
-    /** The panels shown: every panel, or only those with [selectedTag]. */
+    /** The panels shown: every panel, or only those with [selectedTag], then only updates if [updatesOnly]. */
     val panels: List<PanelUi> = emptyList(),
     val isRefreshing: Boolean = false,
     val isLoading: Boolean = true,
@@ -41,14 +41,15 @@ data class AppsUiState(
     val selectedTag: String? = null,
     /** Whether any panel exists before filtering; tells "no apps yet" from "none match". */
     val hasAnyPanels: Boolean = panels.isNotEmpty(),
-) {
-    /** Counts only the panels shown. */
-    val updateCount: Int get() = panels.count { it.status == PanelStatus.UPDATE_AVAILABLE }
-}
+    /** Whether only panels with an update are shown; independent of [selectedTag]. */
+    val updatesOnly: Boolean = false,
+    /** Counts the panels the tag filter shows, before the updates filter, so toggling keeps it. */
+    val updateCount: Int = panels.count { it.status == PanelStatus.UPDATE_AVAILABLE },
+)
 
 /**
- * The selected tag lives in [SavedStateHandle], so it survives rotation and process death but a
- * fresh launch starts on "All".
+ * The selected tag and the updates filter live in [SavedStateHandle], so they survive rotation and
+ * process death but a fresh launch starts on "All" with every panel shown.
  */
 @HiltViewModel
 class AppsViewModel @Inject constructor(
@@ -60,18 +61,23 @@ class AppsViewModel @Inject constructor(
         panelDao.observePanels(),
         refreshUseCase.isRefreshing,
         savedStateHandle.getStateFlow<String?>(KEY_TAG, null),
-    ) { rows, refreshing, savedTag ->
+        savedStateHandle.getStateFlow(KEY_UPDATES_ONLY, false),
+    ) { rows, refreshing, savedTag, updatesOnly ->
         val all = rows.map { it.toUi() }
         val available = distinctTags(all)
         // A tag no panel has any more reads as "All"; the saved value is left alone.
         val selected = savedTag?.let { tag -> available.firstOrNull { it.equals(tag, ignoreCase = true) } }
+        val tagShown = if (selected == null) all else all.filter { hasTag(it.tags, selected) }
         AppsUiState(
-            panels = if (selected == null) all else all.filter { hasTag(it.tags, selected) },
+            // Nothing turns the updates filter off at 0; the no-match message shows instead.
+            panels = if (updatesOnly) tagShown.filter { it.status == PanelStatus.UPDATE_AVAILABLE } else tagShown,
             isRefreshing = refreshing,
             isLoading = false,
             availableTags = available,
             selectedTag = selected,
             hasAnyPanels = all.isNotEmpty(),
+            updatesOnly = updatesOnly,
+            updateCount = tagShown.count { it.status == PanelStatus.UPDATE_AVAILABLE },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppsUiState())
 
@@ -84,8 +90,13 @@ class AppsViewModel @Inject constructor(
         savedStateHandle[KEY_TAG] = tag
     }
 
+    fun toggleUpdatesOnly() {
+        savedStateHandle[KEY_UPDATES_ONLY] = savedStateHandle.get<Boolean>(KEY_UPDATES_ONLY) != true
+    }
+
     private companion object {
         const val KEY_TAG = "selectedTag"
+        const val KEY_UPDATES_ONLY = "updatesOnly"
     }
 }
 

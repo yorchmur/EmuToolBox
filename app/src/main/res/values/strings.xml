@@ -53,6 +53,8 @@
     <string name="apps_filter_all">All</string>
     <string name="apps_filter_tag">Tag: %1$s</string>
     <string name="apps_no_match">No apps match the filter.</string>
+    <string name="apps_updates_filter_on">Showing only updates</string>
+    <string name="apps_updates_filter_off">Showing all apps</string>
     <string name="apps_details">Details</string>
     <string name="apps_new_version">New version: %1$s</string>
     <string name="sign_update_available">Update available</string>

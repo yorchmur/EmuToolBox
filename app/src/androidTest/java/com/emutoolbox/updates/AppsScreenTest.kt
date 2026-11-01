@@ -1,11 +1,21 @@
 package com.emutoolbox.updates
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
@@ -15,6 +25,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.emutoolbox.domain.CheckError
@@ -37,6 +48,7 @@ class AppsScreenTest {
     private var openedDetails: Long? = null
     private var openedSettings = false
     private val selectedTags = mutableListOf<String?>()
+    private var toggles = 0
 
     private fun show(state: AppsUiState) = composeRule.setContent {
         EmuToolBoxTheme {
@@ -45,8 +57,31 @@ class AppsScreenTest {
                 onOpenDrawer = {},
                 onRefresh = { refreshes++ },
                 onSelectTag = { selectedTags += it },
+                onToggleUpdatesOnly = { toggles++ },
                 onOpenSettings = { openedSettings = true },
                 onOpenDetails = { openedDetails = it },
+            )
+        }
+    }
+
+    /** Holds the updates filter itself and filters [all] the way the view model does. */
+    private fun showToggling(all: List<PanelUi>) = composeRule.setContent {
+        var updatesOnly by remember { mutableStateOf(false) }
+        EmuToolBoxTheme {
+            AppsContent(
+                state = AppsUiState(
+                    panels = if (updatesOnly) all.filter { it.status == PanelStatus.UPDATE_AVAILABLE } else all,
+                    isLoading = false,
+                    hasAnyPanels = all.isNotEmpty(),
+                    updatesOnly = updatesOnly,
+                    updateCount = all.count { it.status == PanelStatus.UPDATE_AVAILABLE },
+                ),
+                onOpenDrawer = {},
+                onRefresh = {},
+                onSelectTag = {},
+                onToggleUpdatesOnly = { updatesOnly = !updatesOnly },
+                onOpenSettings = {},
+                onOpenDetails = {},
             )
         }
     }
@@ -65,19 +100,41 @@ class AppsScreenTest {
 
     private fun hasParentPanel(id: Long) = hasAnyAncestor(hasTestTag("panel_$id"))
 
-    /** Samples the fill inside the counter's left padding, away from the digit. */
-    private fun assertCounterFill(expected: Color) {
-        val image = composeRule.onNodeWithTag("update_counter").captureToImage()
-        val x = with(composeRule.density) { 2.dp.roundToPx() }
-        val actual = Color(image.asAndroidBitmap().getPixel(x, image.height / 2))
+    private val counterBadge get() = composeRule.onNodeWithTag("update_counter_badge", useUnmergedTree = true)
+
+    private fun assertNear(what: String, actual: Color, expected: Color) {
         val tolerance = 4 / 255f
         assertTrue(
-            "counter fill $actual, expected $expected",
+            "$what $actual, expected $expected",
             abs(actual.red - expected.red) <= tolerance &&
                 abs(actual.green - expected.green) <= tolerance &&
                 abs(actual.blue - expected.blue) <= tolerance,
         )
     }
+
+    /** Samples the fill inside the counter badge's left padding, away from the digit and icon. */
+    private fun assertCounterFill(expected: Color) {
+        val image = counterBadge.captureToImage()
+        val x = with(composeRule.density) { 2.dp.roundToPx() }
+        assertNear("counter fill", Color(image.asAndroidBitmap().getPixel(x, image.height / 2)), expected)
+    }
+
+    /** Samples 1dp left of the badge's fill edge, where the active ring is drawn. */
+    private fun assertCounterRing(expected: Color) {
+        val image = composeRule.onRoot().captureToImage()
+        val badge = counterBadge.fetchSemanticsNode().boundsInRoot
+        val x = badge.left.toInt() - with(composeRule.density) { 1.dp.roundToPx() }
+        assertNear("counter ring", Color(image.asAndroidBitmap().getPixel(x, badge.center.y.toInt())), expected)
+    }
+
+    private val filterIcon get() = composeRule.onNodeWithTag("update_counter_filter_icon", useUnmergedTree = true)
+
+    private fun countState(updates: Int, active: Boolean) = AppsUiState(
+        panels = List(updates) { panel(it + 1L, "App $it", PanelStatus.UPDATE_AVAILABLE) } +
+            panel(99, "Dolphin", PanelStatus.UP_TO_DATE),
+        isLoading = false,
+        updatesOnly = active,
+    )
 
     @Test
     fun counterShowsZero() {
@@ -328,5 +385,106 @@ class AppsScreenTest {
         composeRule.onNodeWithText("No apps match the filter.").assertIsDisplayed()
         composeRule.onNodeWithText("Open Settings").assertDoesNotExist()
         composeRule.onNodeWithText("No apps yet. Add a source in Settings, then tap Refresh.").assertDoesNotExist()
+    }
+
+    private val fourPanels = listOf(
+        panel(1, "PPSSPP", PanelStatus.UPDATE_AVAILABLE),
+        panel(2, "Dolphin", PanelStatus.UP_TO_DATE),
+        panel(3, "Citra", PanelStatus.UPDATE_AVAILABLE),
+        panel(4, "Lemuroid", PanelStatus.NOT_CHECKED, latest = null),
+    )
+
+    private fun assertPanels(vararg shown: Long) {
+        (1L..4L).forEach { id ->
+            val node = composeRule.onNodeWithTag("panel_$id")
+            if (id in shown) node.assertExists() else node.assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun counterTapTogglesThePanelList() {
+        showToggling(fourPanels)
+        composeRule.onNodeWithTag("update_counter").assertIsOff()
+
+        composeRule.onNodeWithTag("update_counter").performClick()
+
+        assertPanels(1, 3)
+        composeRule.onNodeWithTag("update_counter")
+            .assertIsOn()
+            .assertContentDescriptionEquals("2 updates available")
+
+        composeRule.onNodeWithTag("update_counter").performClick()
+
+        assertPanels(1, 2, 3, 4)
+        composeRule.onNodeWithTag("update_counter").assertIsOff()
+    }
+
+    @Test
+    fun counterIsASwitchNamedByItsCount() {
+        show(countState(updates = 2, active = false))
+
+        composeRule.onNodeWithTag("update_counter")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Showing all apps"))
+            .assertContentDescriptionEquals("2 updates available")
+            .assertIsOff()
+            .performClick()
+
+        assertEquals(1, toggles)
+    }
+
+    @Test
+    fun counterIsTappableAtZero() {
+        show(countState(updates = 0, active = true))
+
+        composeRule.onNodeWithTag("update_counter")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Showing only updates"))
+            .assertIsOn()
+            .performClick()
+
+        assertEquals(1, toggles)
+    }
+
+    @Test
+    fun counterHasA48dpTouchTarget() {
+        show(countState(updates = 0, active = false))
+
+        val touch = composeRule.onNodeWithTag("update_counter").fetchSemanticsNode().touchBoundsInRoot
+        val min = with(composeRule.density) { 48.dp.toPx() } - 1
+        assertTrue("touch target ${touch.width}x${touch.height}px is at least 48dp", touch.width >= min && touch.height >= min)
+    }
+
+    @Test
+    fun activeCounterWithUpdatesKeepsBlueFillAndAddsRingAndIcon() {
+        show(countState(updates = 2, active = true))
+
+        assertCounterFill(GameBoy.ButtonLetterBlue)
+        assertCounterRing(GameBoy.Ink)
+        filterIcon.assertExists()
+    }
+
+    @Test
+    fun activeCounterAtZeroKeepsGreyFillAndAddsRingAndIcon() {
+        show(countState(updates = 0, active = true))
+
+        assertCounterFill(GameBoy.Frame)
+        assertCounterRing(GameBoy.Ink)
+        filterIcon.assertExists()
+    }
+
+    @Test
+    fun inactiveCounterHasNoRingOrIcon() {
+        show(countState(updates = 2, active = false))
+
+        assertCounterRing(GameBoy.Body)
+        filterIcon.assertDoesNotExist()
+    }
+
+    @Test
+    fun inactiveCounterAtZeroHasNoRingOrIcon() {
+        show(countState(updates = 0, active = false))
+
+        assertCounterRing(GameBoy.Body)
+        filterIcon.assertDoesNotExist()
     }
 }
