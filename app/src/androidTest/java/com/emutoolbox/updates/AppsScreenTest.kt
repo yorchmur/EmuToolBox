@@ -1,12 +1,16 @@
 package com.emutoolbox.updates
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -27,6 +31,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.emutoolbox.domain.CheckError
 import com.emutoolbox.ui.theme.EmuToolBoxTheme
@@ -65,24 +71,26 @@ class AppsScreenTest {
     }
 
     /** Holds the updates filter itself and filters [all] the way the view model does. */
-    private fun showToggling(all: List<PanelUi>) = composeRule.setContent {
+    private fun showToggling(all: List<PanelUi>, width: Dp = Dp.Unspecified) = composeRule.setContent {
         var updatesOnly by remember { mutableStateOf(false) }
         EmuToolBoxTheme {
-            AppsContent(
-                state = AppsUiState(
-                    panels = if (updatesOnly) all.filter { it.status == PanelStatus.UPDATE_AVAILABLE } else all,
-                    isLoading = false,
-                    hasAnyPanels = all.isNotEmpty(),
-                    updatesOnly = updatesOnly,
-                    updateCount = all.count { it.status == PanelStatus.UPDATE_AVAILABLE },
-                ),
-                onOpenDrawer = {},
-                onRefresh = {},
-                onSelectTag = {},
-                onToggleUpdatesOnly = { updatesOnly = !updatesOnly },
-                onOpenSettings = {},
-                onOpenDetails = {},
-            )
+            Box(Modifier.width(width)) {
+                AppsContent(
+                    state = AppsUiState(
+                        panels = if (updatesOnly) all.filter { it.status == PanelStatus.UPDATE_AVAILABLE } else all,
+                        isLoading = false,
+                        hasAnyPanels = all.isNotEmpty(),
+                        updatesOnly = updatesOnly,
+                        updateCount = all.count { it.status == PanelStatus.UPDATE_AVAILABLE },
+                    ),
+                    onOpenDrawer = {},
+                    onRefresh = {},
+                    onSelectTag = {},
+                    onToggleUpdatesOnly = { updatesOnly = !updatesOnly },
+                    onOpenSettings = {},
+                    onOpenDetails = {},
+                )
+            }
         }
     }
 
@@ -418,6 +426,49 @@ class AppsScreenTest {
         assertPanels(1, 2, 3, 4)
         composeRule.onNodeWithTag("update_counter").assertIsOff()
     }
+
+    private fun assertGapBeforeCounterIsAtLeast8dp() {
+        val refresh = composeRule.onNodeWithTag("refresh_button").fetchSemanticsNode().boundsInRoot
+        val counter = composeRule.onNodeWithTag("update_counter").fetchSemanticsNode().boundsInRoot
+        val gap = counter.left - refresh.right
+        val min = with(composeRule.density) { 8.dp.toPx() } - 1
+        assertTrue("gap ${gap}px before the counter is at least 8dp", gap >= min)
+    }
+
+    @Test
+    fun counterStandsApartFromRefreshInBothStates() {
+        showToggling(fourPanels)
+        assertGapBeforeCounterIsAtLeast8dp()
+
+        composeRule.onNodeWithTag("update_counter").performClick()
+
+        composeRule.onNodeWithTag("update_counter").assertIsOn()
+        assertGapBeforeCounterIsAtLeast8dp()
+    }
+
+    private fun assertTitleOnOneLine() {
+        val node = composeRule.onNodeWithText("Apps").fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        assertEquals(1, results.single().lineCount)
+    }
+
+    private fun assertTitleFitsAt320dpInBothStates(all: List<PanelUi>) {
+        showToggling(all, width = 320.dp)
+        assertTitleOnOneLine()
+
+        composeRule.onNodeWithTag("update_counter").performClick()
+
+        composeRule.onNodeWithTag("update_counter").assertIsOn()
+        assertTitleOnOneLine()
+    }
+
+    @Test
+    fun titleFitsAt320dpWithUpdates() = assertTitleFitsAt320dpInBothStates(fourPanels)
+
+    @Test
+    fun titleFitsAt320dpAtZero() =
+        assertTitleFitsAt320dpInBothStates(listOf(panel(1, "PPSSPP", PanelStatus.UP_TO_DATE)))
 
     @Test
     fun counterIsASwitchNamedByItsCount() {

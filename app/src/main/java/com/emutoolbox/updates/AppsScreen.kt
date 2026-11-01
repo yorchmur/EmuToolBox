@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -25,6 +27,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.materialIcon
 import androidx.compose.material.icons.materialPath
 import androidx.compose.material3.Badge
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -49,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -118,6 +122,7 @@ fun AppsContent(
                         count = state.updateCount,
                         active = state.updatesOnly,
                         onToggle = onToggleUpdatesOnly,
+                        modifier = Modifier.padding(start = 8.dp),
                     )
                 },
             )
@@ -245,10 +250,20 @@ private val FilterListIcon: ImageVector by lazy {
 
 @Composable
 private fun RefreshButton(isRefreshing: Boolean, onRefresh: () -> Unit) {
+    // 8dp off the end padding pays for the gap before the update counter, so the title still
+    // fits on one line at 320dp.
+    val direction = LocalLayoutDirection.current
+    val padding = ButtonDefaults.ContentPadding
     PrimaryActionButton(
         onClick = onRefresh,
         enabled = !isRefreshing,
         modifier = Modifier.testTag("refresh_button"),
+        contentPadding = PaddingValues(
+            start = padding.calculateStartPadding(direction),
+            top = padding.calculateTopPadding(),
+            end = padding.calculateEndPadding(direction) - 8.dp,
+            bottom = padding.calculateBottomPadding(),
+        ),
     ) {
         if (isRefreshing) {
             val refreshing = stringResource(R.string.apps_refreshing)
