@@ -97,6 +97,8 @@ class EditSourceTest {
         openEdit("PPSSPP")
 
         tagsField.assertTextContains("Sony, PSP")
+        composeRule.onNodeWithText("Separate tags with commas. The tag \"Drivers\" allows ZIP downloads.")
+            .assertIsDisplayed()
     }
 
     @Test

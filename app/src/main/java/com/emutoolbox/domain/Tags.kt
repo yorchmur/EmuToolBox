@@ -33,3 +33,9 @@ fun decodeTags(column: String): List<String> =
 
 /** Whether [tags] contain [tag], ignoring case. */
 fun hasTag(tags: List<String>, tag: String): Boolean = tags.any { it.equals(tag, ignoreCase = true) }
+
+/** The reserved tag that lets a source download ZIP assets as well as APKs. */
+const val DRIVERS_TAG = "Drivers"
+
+/** Whether [tags] mark a drivers source, ignoring case. */
+fun isDriversSource(tags: List<String>): Boolean = hasTag(tags, DRIVERS_TAG)

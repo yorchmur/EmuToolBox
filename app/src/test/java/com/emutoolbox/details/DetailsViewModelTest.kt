@@ -3,6 +3,7 @@ package com.emutoolbox.details
 import androidx.lifecycle.SavedStateHandle
 import com.emutoolbox.data.db.PanelEntity
 import com.emutoolbox.data.db.ReleaseAssetEntity
+import com.emutoolbox.domain.ReleaseAsset
 import com.emutoolbox.shell.Details
 import com.emutoolbox.sources.AddSourceResult
 import com.emutoolbox.sources.SourceRepository
@@ -13,7 +14,9 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.time.Clock
@@ -39,16 +42,29 @@ class DetailsViewModelTest {
 
     private val downloader = FakeDownloader()
 
-    private suspend fun source(panel: (Long) -> PanelEntity?, vararg assets: Pair<String, String>): Long {
-        val id = (SourceRepository(db, Clock.systemUTC()).add("PPSSPP", "https://github.com/hrydgard/ppsspp")
-            as AddSourceResult.Added).id
+    private val repository = SourceRepository(db, Clock.systemUTC())
+
+    private suspend fun source(
+        panel: (Long) -> PanelEntity?,
+        vararg assets: Pair<String, String>,
+        tags: String = "",
+    ): Long {
+        val id = (repository.add("PPSSPP", "https://github.com/hrydgard/ppsspp", tags) as AddSourceResult.Added).id
         panel(id)?.let(db::putPanel)
-        db.insertAssets(assets.map { (name, url) -> ReleaseAssetEntity(sourceId = id, name = name, downloadUrl = url) })
+        setAssets(id, *assets)
         return id
     }
 
-    private fun viewModel(id: Long) = DetailsViewModel(
-        SavedStateHandle(mapOf(Details.SOURCE_ID to id)),
+    /** Replaces the stored assets, as a Refresh would. */
+    private suspend fun setAssets(id: Long, vararg assets: Pair<String, String>) {
+        db.deleteAssets(id)
+        db.insertAssets(assets.map { (name, url) -> ReleaseAssetEntity(sourceId = id, name = name, downloadUrl = url) })
+    }
+
+    private fun handle(id: Long) = SavedStateHandle(mapOf(Details.SOURCE_ID to id))
+
+    private fun viewModel(id: Long, handle: SavedStateHandle = handle(id)) = DetailsViewModel(
+        handle,
         db,
         downloader,
         listOf("arm64-v8a"),
@@ -93,7 +109,177 @@ class DetailsViewModelTest {
         val vm = viewModel(id)
         observe(vm)
 
-        assertEquals(DownloadAvailability.NoApk, vm.uiState.value.download)
+        assertEquals(DownloadAvailability.NoFile(isDrivers = false), vm.uiState.value.download)
+    }
+
+    private val apk = ReleaseAsset("tool.apk", "https://dl/tool.apk")
+    private val zipA7 = ReleaseAsset("turnip-a7xx.zip", "https://dl/a7")
+    private val zipA6 = ReleaseAsset("turnip-a6xx.zip", "https://dl/a6")
+
+    private fun ReleaseAsset.pair() = name to downloadUrl
+
+    @Test
+    fun `untagged source with APK and ZIP offers only the APK`() = runTest {
+        val id = source(release, zipA7.pair(), apk.pair())
+        val vm = viewModel(id)
+        observe(vm)
+
+        assertEquals(DownloadAvailability.Available(apk), vm.uiState.value.download)
+    }
+
+    @Test
+    fun `drivers source with one ZIP offers it directly`() = runTest {
+        val id = source(release, zipA7.pair(), "notes.txt" to "https://dl/n", tags = "GPU, drivers")
+        val vm = viewModel(id)
+        observe(vm)
+
+        assertEquals(DownloadAvailability.Available(zipA7), vm.uiState.value.download)
+    }
+
+    @Test
+    fun `drivers source with two files offers a choice in GitHub order`() = runTest {
+        val id = source(release, zipA7.pair(), apk.pair(), zipA6.pair(), tags = "Drivers")
+        val vm = viewModel(id)
+        observe(vm)
+
+        assertEquals(DownloadAvailability.Choose(listOf(zipA7, apk, zipA6)), vm.uiState.value.download)
+        assertFalse(vm.uiState.value.pickerOpen)
+    }
+
+    @Test
+    fun `drivers source with only a 7z has no file`() = runTest {
+        val id = source(release, "turnip.7z" to "https://dl/7z", tags = "Drivers")
+        val vm = viewModel(id)
+        observe(vm)
+
+        assertEquals(DownloadAvailability.NoFile(isDrivers = true), vm.uiState.value.download)
+    }
+
+    @Test
+    fun `untagged source with only ZIPs has no file`() = runTest {
+        val id = source(release, zipA7.pair(), zipA6.pair())
+        val vm = viewModel(id)
+        observe(vm)
+
+        assertEquals(DownloadAvailability.NoFile(isDrivers = false), vm.uiState.value.download)
+    }
+
+    @Test
+    fun `adding and removing the Drivers tag applies without a refresh`() = runTest {
+        val id = source(release, zipA7.pair())
+        val vm = viewModel(id)
+        observe(vm)
+        assertEquals(DownloadAvailability.NoFile(isDrivers = false), vm.uiState.value.download)
+
+        repository.update(id, "PPSSPP", "https://github.com/hrydgard/ppsspp", "Drivers")
+        assertEquals(DownloadAvailability.Available(zipA7), vm.uiState.value.download)
+
+        repository.update(id, "PPSSPP", "https://github.com/hrydgard/ppsspp", "")
+        assertEquals(DownloadAvailability.NoFile(isDrivers = false), vm.uiState.value.download)
+    }
+
+    @Test
+    fun `download with several files opens the list and downloads nothing`() = runTest {
+        val id = source(release, zipA7.pair(), zipA6.pair(), tags = "Drivers")
+        val vm = viewModel(id)
+        observe(vm)
+
+        vm.download()
+
+        assertTrue(vm.uiState.value.pickerOpen)
+        assertEquals(emptyList<Pair<String, String>>(), downloader.enqueued)
+        assertNull(vm.uiState.value.downloadMessage)
+    }
+
+    @Test
+    fun `choosing a file closes the list and downloads it`() = runTest {
+        val id = source(release, zipA7.pair(), zipA6.pair(), tags = "Drivers")
+        val vm = viewModel(id)
+        observe(vm)
+        vm.download()
+
+        vm.download(zipA6)
+
+        assertFalse(vm.uiState.value.pickerOpen)
+        assertEquals(listOf("https://dl/a6" to "turnip-a6xx.zip"), downloader.enqueued)
+        assertEquals(DownloadMessage.Started("turnip-a6xx.zip"), vm.uiState.value.downloadMessage)
+    }
+
+    @Test
+    fun `dismissing the list downloads nothing`() = runTest {
+        val id = source({ release(it).copy(previousTag = "v1.18") }, zipA7.pair(), zipA6.pair(), tags = "Drivers")
+        val vm = viewModel(id)
+        observe(vm)
+        vm.download()
+
+        vm.dismissPicker()
+
+        assertFalse(vm.uiState.value.pickerOpen)
+        assertEquals(emptyList<Pair<String, String>>(), downloader.enqueued)
+        assertNull(db.panel(id)!!.pendingDownloadId)
+        assertEquals("v1.18", db.panel(id)!!.previousTag)
+    }
+
+    @Test
+    fun `open list survives a rebuilt ViewModel`() = runTest {
+        val id = source(release, zipA7.pair(), zipA6.pair(), tags = "Drivers")
+        val handle = handle(id)
+        val first = viewModel(id, handle)
+        observe(first)
+        first.download()
+
+        val rebuilt = viewModel(id, handle)
+        observe(rebuilt)
+
+        assertTrue(rebuilt.uiState.value.pickerOpen)
+        assertEquals(DownloadAvailability.Choose(listOf(zipA7, zipA6)), rebuilt.uiState.value.download)
+    }
+
+    @Test
+    fun `refresh leaving one file closes the list`() = runTest {
+        val id = source(release, zipA7.pair(), zipA6.pair(), tags = "Drivers")
+        val vm = viewModel(id)
+        observe(vm)
+        vm.download()
+
+        setAssets(id, zipA7.pair())
+        assertFalse(vm.uiState.value.pickerOpen)
+        assertEquals(DownloadAvailability.Available(zipA7), vm.uiState.value.download)
+
+        setAssets(id, zipA7.pair(), zipA6.pair())
+        assertFalse("the list does not come back by itself", vm.uiState.value.pickerOpen)
+    }
+
+    @Test
+    fun `an asset that is not a current candidate is refused`() = runTest {
+        val id = source(release, zipA7.pair(), zipA6.pair(), tags = "Drivers")
+        val vm = viewModel(id)
+        observe(vm)
+        vm.download()
+
+        vm.download(ReleaseAsset("turnip-a6xx.zip", "https://evil.example/a6"))
+        vm.download(ReleaseAsset("other.zip", "https://dl/other"))
+
+        assertEquals(emptyList<Pair<String, String>>(), downloader.enqueued)
+        assertNull(db.panel(id)!!.pendingDownloadId)
+        assertFalse(vm.uiState.value.pickerOpen)
+    }
+
+    @Test
+    fun `chosen ZIP keeps its extension, is unique and is recorded as pending`() = runTest {
+        val id = source(release, "../drivers/turnip-v24.zip" to "https://dl/v24", apk.pair(), tags = "Drivers")
+        downloader.existing += "turnip-v24.zip"
+        val vm = viewModel(id)
+        observe(vm)
+        vm.download()
+
+        vm.download(ReleaseAsset("../drivers/turnip-v24.zip", "https://dl/v24"))
+
+        assertEquals(listOf("https://dl/v24" to "turnip-v24 (1).zip"), downloader.enqueued)
+        assertEquals(DownloadMessage.Started("turnip-v24 (1).zip"), vm.uiState.value.downloadMessage)
+        val panel = db.panel(id)!!
+        assertEquals(101L, panel.pendingDownloadId)
+        assertEquals("v1.19", panel.pendingTag)
     }
 
     @Test

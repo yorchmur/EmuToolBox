@@ -3,7 +3,13 @@ package com.emutoolbox.details
 import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -13,13 +19,16 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.core.net.toUri
+import androidx.test.espresso.Espresso
 import androidx.test.espresso.intent.Intents
 import androidx.test.espresso.intent.matcher.IntentMatchers.hasAction
 import androidx.test.espresso.intent.matcher.IntentMatchers.hasData
+import androidx.test.platform.app.InstrumentationRegistry
 import com.emutoolbox.domain.ReleaseAsset
 import com.emutoolbox.ui.theme.EmuToolBoxTheme
 import org.hamcrest.Matchers.allOf
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -85,11 +94,120 @@ class DetailsScreenTest {
 
     @Test
     fun releaseWithoutApkDisablesDownloadButKeepsWeb() {
-        show(state(download = DownloadAvailability.NoApk))
+        show(state(download = DownloadAvailability.NoFile(isDrivers = false)))
 
         composeRule.onNodeWithText("Download").assertIsNotEnabled()
         composeRule.onNodeWithText("The latest release has no APK.").assertIsDisplayed()
         composeRule.onNodeWithText("Web").assertIsEnabled()
+    }
+
+    @Test
+    fun driversReleaseWithoutApkOrZipSaysSo() {
+        show(state(download = DownloadAvailability.NoFile(isDrivers = true)))
+
+        composeRule.onNodeWithText("Download").assertIsNotEnabled()
+        composeRule.onNodeWithText("The latest release has no APK or ZIP.").assertIsDisplayed()
+        composeRule.onNodeWithText("Web").assertIsEnabled()
+    }
+
+    private val zipA7 = ReleaseAsset("turnip-a7xx.zip", "https://github.com/d/turnip-a7xx.zip")
+    private val zipA6 = ReleaseAsset("turnip-a6xx.zip", "https://github.com/d/turnip-a6xx.zip")
+    private val chosen = mutableListOf<ReleaseAsset>()
+
+    /** Plays the ViewModel's part: Download opens the list, a choice closes it and reports the start. */
+    private fun showChoice() {
+        var current by mutableStateOf(state(download = DownloadAvailability.Choose(listOf(zipA7, zipA6))))
+        composeRule.setContent {
+            EmuToolBoxTheme {
+                DetailsContent(
+                    state = current,
+                    onBack = {},
+                    onDownload = { current = current.copy(pickerOpen = true) },
+                    onChooseFile = {
+                        chosen += it
+                        current = current.copy(pickerOpen = false, downloadMessage = DownloadMessage.Started(it.name))
+                    },
+                    onDismissPicker = { current = current.copy(pickerOpen = false) },
+                )
+            }
+        }
+    }
+
+    @Test
+    fun severalFilesAreListedInOrder() {
+        showChoice()
+
+        composeRule.onNodeWithText("Download").assertIsEnabled().performClick()
+
+        composeRule.onNodeWithText("Choose a file to download").assertIsDisplayed()
+        val a7 = composeRule.onNodeWithText("turnip-a7xx.zip").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val a6 = composeRule.onNodeWithText("turnip-a6xx.zip").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("files keep GitHub's order", a7.top < a6.top)
+        assertTrue(chosen.isEmpty())
+    }
+
+    @Test
+    fun choosingAFileClosesTheListAndConfirmsTheDownload() {
+        showChoice()
+        composeRule.onNodeWithText("Download").performClick()
+
+        composeRule.onNodeWithText("turnip-a6xx.zip").performClick()
+
+        assertEquals(listOf(zipA6), chosen)
+        composeRule.onNodeWithText("Choose a file to download").assertDoesNotExist()
+        composeRule.onNodeWithText("Download started: turnip-a6xx.zip. Progress is shown in the notification.")
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun dismissingTheListStartsNothing() {
+        showChoice()
+        composeRule.onNodeWithText("Download").performClick()
+
+        composeRule.onNodeWithText("Cancel").performClick()
+
+        composeRule.onNodeWithText("Choose a file to download").assertDoesNotExist()
+        assertTrue(chosen.isEmpty())
+        composeRule.onNodeWithText("Download started", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun backDismissesTheList() {
+        showChoice()
+        composeRule.onNodeWithText("Download").performClick()
+
+        Espresso.pressBack()
+
+        composeRule.onNodeWithText("Choose a file to download").assertDoesNotExist()
+        assertTrue(chosen.isEmpty())
+    }
+
+    @Test
+    fun tappingOutsideDismissesTheList() {
+        showChoice()
+        composeRule.onNodeWithText("Download").performClick()
+        composeRule.onNodeWithText("Choose a file to download").assertIsDisplayed()
+
+        tapNearTheTopOfTheScreen()
+
+        composeRule.onNodeWithText("Choose a file to download").assertDoesNotExist()
+        assertTrue(chosen.isEmpty())
+    }
+
+    /** Taps through the system, so the dialog's window sees a touch outside it. */
+    private fun tapNearTheTopOfTheScreen() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val metrics = instrumentation.targetContext.resources.displayMetrics
+        val x = metrics.widthPixels / 2f
+        val y = metrics.heightPixels * 0.1f
+        val downTime = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, x, y, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            instrumentation.uiAutomation.injectInputEvent(event, true)
+            event.recycle()
+        }
+        composeRule.waitForIdle()
     }
 
     @Test

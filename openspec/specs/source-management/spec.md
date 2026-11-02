@@ -160,7 +160,7 @@ When the input is valid, "Accept" SHALL save the trimmed Name, normalised Source
 - **THEN** the source is saved with no tags and its Settings row shows no tags line
 
 ### Requirement: Same repository keeps release information
-An edit that leaves the source pointing at the same repository SHALL keep its release information unchanged. This covers a Name change, a Tags change, and a Source change of letter case, trailing `/` or `.git` only. Release information means the latest release, its APK assets, the failure reason, the previous version and any pending download.
+An edit that leaves the source pointing at the same repository SHALL keep its release information unchanged. This covers a Name change, a Tags change, and a Source change of letter case, trailing `/` or `.git` only. Release information means the latest release, its APK and ZIP assets, the failure reason, the previous version and any pending download.
 
 #### Scenario: Rename keeps versions
 - **WHEN** a source with previous version "v1.18" and new version "v1.19" is renamed
@@ -197,7 +197,7 @@ If the source being edited has been deleted, the edit screen SHALL close without
 - **THEN** the edit screen closes, no source is created, and Settings is shown
 
 ### Requirement: Optional tags field
-The add and edit screens SHALL show an optional "Tags" text field below "Source". It SHALL explain that tags are separated by commas. An empty Tags field SHALL be allowed, and the Tags value SHALL NOT affect whether "Accept" is enabled.
+The add and edit screens SHALL show an optional "Tags" text field below "Source". It SHALL explain that tags are separated by commas and that the tag "Drivers" allows ZIP downloads. An empty Tags field SHALL be allowed, and the Tags value SHALL NOT affect whether "Accept" is enabled.
 
 #### Scenario: Save without tags
 - **WHEN** the user fills Name and Source with valid values, leaves Tags empty, and taps "Accept"
@@ -206,6 +206,10 @@ The add and edit screens SHALL show an optional "Tags" text field below "Source"
 #### Scenario: Tags alone do not enable Accept
 - **WHEN** Tags has text and Name is empty
 - **THEN** "Accept" is disabled
+
+#### Scenario: Drivers hint
+- **WHEN** the user opens the add or edit screen
+- **THEN** the Tags field's supporting text says tags are separated by commas and that "Drivers" allows ZIP downloads
 
 ### Requirement: Tag normalisation
 On save, the Tags value SHALL be split on commas. Each tag SHALL be trimmed, empty entries SHALL be dropped, and later duplicates SHALL be dropped, ignoring letter case, keeping the first spelling. Tags SHALL keep the order the user typed.

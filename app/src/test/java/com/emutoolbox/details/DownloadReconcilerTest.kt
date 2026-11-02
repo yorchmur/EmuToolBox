@@ -1,19 +1,28 @@
 package com.emutoolbox.details
 
+import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.emutoolbox.data.db.PanelEntity
+import com.emutoolbox.data.db.ReleaseAssetEntity
+import com.emutoolbox.shell.Details
 import com.emutoolbox.shell.UserMessage
 import com.emutoolbox.shell.UserMessages
 import com.emutoolbox.sources.AddSourceResult
 import com.emutoolbox.sources.SourceRepository
 import com.emutoolbox.testing.FakeDatabase
+import com.emutoolbox.testing.MainDispatcherRule
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Rule
 import org.junit.Test
 import java.time.Clock
 
 class DownloadReconcilerTest {
+    @get:Rule val mainDispatcherRule = MainDispatcherRule()
+
     private val db = FakeDatabase()
     private val statuses = mutableMapOf<Long, DownloadStatus>()
     private val statusSource = DownloadStatusSource { id -> statuses[id] ?: DownloadStatus.MISSING }
@@ -93,6 +102,31 @@ class DownloadReconcilerTest {
         DownloadReconciler(db, statusSource, UserMessages()).reconcile()
 
         assertEquals("v1.19", db.panel(id)!!.previousTag)
+        assertNull(db.panel(id)!!.pendingDownloadId)
+    }
+
+    @Test
+    fun `completed ZIP download records the previous version like an APK`() = runTest {
+        val id = (SourceRepository(db, Clock.systemUTC()).add("Turnip", "https://github.com/k/turnip", "Drivers")
+            as AddSourceResult.Added).id
+        db.putPanel(PanelEntity(sourceId = id, latestTag = "v24", previousTag = "v23"))
+        db.insertAssets(listOf(ReleaseAssetEntity(sourceId = id, name = "turnip-v24.zip", downloadUrl = "https://dl/z")))
+        val downloader = object : Downloader {
+            override suspend fun exists(fileName: String) = false
+            override suspend fun enqueue(url: String, fileName: String, title: String): Long {
+                assertEquals("turnip-v24.zip", fileName)
+                return 9L
+            }
+        }
+        val vm = DetailsViewModel(SavedStateHandle(mapOf(Details.SOURCE_ID to id)), db, downloader, listOf("arm64-v8a"))
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
+        vm.download()
+        assertEquals(9L, db.panel(id)!!.pendingDownloadId)
+        statuses[9] = DownloadStatus.SUCCESSFUL
+
+        reconciler().reconcile()
+
+        assertEquals("v24", db.panel(id)!!.previousTag)
         assertNull(db.panel(id)!!.pendingDownloadId)
     }
 }

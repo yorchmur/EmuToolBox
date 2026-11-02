@@ -54,4 +54,12 @@ class TagsTest {
         assertTrue(hasTag(listOf("Sony", "PSP"), "psp"))
         assertFalse(hasTag(listOf("Sony"), "Sega"))
     }
+
+    @Test
+    fun `Drivers tag marks a drivers source ignoring case`() {
+        assertTrue(isDriversSource(listOf("GPU", "Drivers")))
+        assertTrue(isDriversSource(listOf("drivers")))
+        assertFalse(isDriversSource(listOf("Sony", "PSP")))
+        assertFalse(isDriversSource(emptyList()))
+    }
 }

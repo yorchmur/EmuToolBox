@@ -163,7 +163,8 @@ class AddSourceTest {
         openAddScreen()
 
         tagsField.assertTextContains("Tags")
-        composeRule.onNodeWithText("Separate tags with commas").assertIsDisplayed()
+        composeRule.onNodeWithText("Separate tags with commas. The tag \"Drivers\" allows ZIP downloads.")
+            .assertIsDisplayed()
         val source = sourceField.fetchSemanticsNode().boundsInRoot
         val tags = tagsField.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         assertTrue("tags field is below the source field", tags.top >= source.bottom)

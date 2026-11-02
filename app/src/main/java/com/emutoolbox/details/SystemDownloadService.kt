@@ -12,8 +12,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
 
-private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
-
 /** [Downloader] and [DownloadStatusSource] backed by the system `DownloadManager`. */
 class SystemDownloadService @Inject constructor(
     @param:ApplicationContext private val context: Context,
@@ -30,7 +28,7 @@ class SystemDownloadService @Inject constructor(
         require(isHttps(url)) { "Only https downloads are allowed" }
         val request = DownloadManager.Request(url.toUri())
             .setTitle(title)
-            .setMimeType(APK_MIME_TYPE)
+            .setMimeType(mimeTypeFor(fileName))
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
         manager.enqueue(request)

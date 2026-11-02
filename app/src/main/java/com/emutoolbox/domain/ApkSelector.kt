@@ -4,6 +4,8 @@ import java.util.Locale
 
 fun isApk(name: String): Boolean = name.lowercase(Locale.ROOT).endsWith(".apk")
 
+fun isZip(name: String): Boolean = name.lowercase(Locale.ROOT).endsWith(".zip")
+
 private val ABI_ALIASES: Map<String, List<String>> = mapOf(
     "arm64-v8a" to listOf("arm64-v8a", "arm64", "aarch64"),
     "armeabi-v7a" to listOf("armeabi-v7a", "armv7", "armeabi"),
@@ -35,3 +37,15 @@ fun selectApk(assets: List<ReleaseAsset>, supportedAbis: List<String>): ReleaseA
     }
     return apks.firstOrNull { it.name.contains("universal", ignoreCase = true) } ?: apks.first()
 }
+
+/**
+ * The assets "Download" may offer. A drivers source gets every APK and ZIP in [assets] order;
+ * any other source gets at most the one APK [selectApk] picks.
+ */
+fun downloadCandidates(
+    assets: List<ReleaseAsset>,
+    isDrivers: Boolean,
+    supportedAbis: List<String>,
+): List<ReleaseAsset> =
+    if (isDrivers) assets.filter { isApk(it.name) || isZip(it.name) }
+    else listOfNotNull(selectApk(assets, supportedAbis))

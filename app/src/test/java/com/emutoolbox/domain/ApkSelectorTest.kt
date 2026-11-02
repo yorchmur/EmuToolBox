@@ -1,7 +1,9 @@
 package com.emutoolbox.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ApkSelectorTest {
@@ -64,5 +66,41 @@ class ApkSelectorTest {
     fun `no APK means nothing to download`() {
         assertNull(select(listOf("arm64-v8a"), "Source code.zip", "Source code.tar.gz"))
         assertNull(select(listOf("arm64-v8a")))
+    }
+
+    private fun candidates(isDrivers: Boolean, vararg names: String): List<String> =
+        downloadCandidates(assets(*names), isDrivers, listOf("arm64-v8a")).map { it.name }
+
+    @Test
+    fun `non-drivers source gets only the selected APK and ignores ZIPs`() {
+        assertEquals(
+            listOf("app-arm64-v8a.apk"),
+            candidates(false, "driver.zip", "app-universal.apk", "app-arm64-v8a.apk"),
+        )
+        assertEquals(emptyList<String>(), candidates(false, "driver.zip"))
+    }
+
+    @Test
+    fun `drivers source gets every APK and ZIP in order`() {
+        assertEquals(
+            listOf("turnip-a7xx.zip", "tool.apk", "turnip-a6xx.zip"),
+            candidates(true, "turnip-a7xx.zip", "tool.apk", "turnip-a6xx.zip"),
+        )
+    }
+
+    @Test
+    fun `drivers source ignores other archives and checksums`() {
+        assertEquals(
+            listOf("driver.zip"),
+            candidates(true, "driver.7z", "driver.zip", "driver.zip.sha256"),
+        )
+        assertEquals(emptyList<String>(), candidates(true, "driver.7z"))
+    }
+
+    @Test
+    fun `ZIP match ignores case`() {
+        assertTrue(isZip("Driver.ZIP"))
+        assertFalse(isZip("driver.zip.sha256"))
+        assertEquals(listOf("Driver.ZIP"), candidates(true, "Driver.ZIP"))
     }
 }

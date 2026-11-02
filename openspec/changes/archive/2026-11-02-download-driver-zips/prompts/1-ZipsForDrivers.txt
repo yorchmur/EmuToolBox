@@ -1,0 +1,1 @@
+-When the source has the tag "Drivers" the download is not retricted to APK files, it can also download zip files.

@@ -9,6 +9,7 @@ import com.emutoolbox.domain.CheckError
 import com.emutoolbox.domain.CheckResult
 import com.emutoolbox.domain.ReleaseChecker
 import com.emutoolbox.domain.isApk
+import com.emutoolbox.domain.isZip
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -92,7 +93,7 @@ class RefreshUseCase @Inject constructor(
                 releaseUrl = result.release.htmlUrl,
                 checkedAt = now,
                 assets = result.release.assets
-                    .filter { isApk(it.name) }
+                    .filter { isApk(it.name) || isZip(it.name) }
                     .map { ReleaseAssetEntity(sourceId = sourceId, name = it.name, downloadUrl = it.downloadUrl) },
             )
             is CheckResult.Failure -> {

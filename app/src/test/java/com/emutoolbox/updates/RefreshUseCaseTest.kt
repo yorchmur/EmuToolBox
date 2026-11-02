@@ -151,16 +151,26 @@ class RefreshUseCaseTest {
     }
 
     @Test
-    fun `only apk assets are stored and they replace earlier ones`() = runTest {
+    fun `only apk and zip assets are stored and they replace earlier ones`() = runTest {
         val id = addSource("app")
         results["o/app"] = success("v1", "old.apk")
         val useCase = refresh()
         useCase()
 
-        results["o/app"] = success("v2", "new-arm64.apk", "Source code.zip", "new.APK", "checksums.txt")
+        results["o/app"] = success("v2", "new-arm64.apk", "extras.ZIP", "new.APK", "checksums.txt", "driver.7z")
         useCase()
 
-        assertEquals(listOf("new-arm64.apk", "new.APK"), db.assetsOf(id).map { it.name })
+        assertEquals(listOf("new-arm64.apk", "extras.ZIP", "new.APK"), db.assetsOf(id).map { it.name })
+    }
+
+    @Test
+    fun `zip assets are stored for a source without the Drivers tag`() = runTest {
+        val id = addSource("app")
+        results["o/app"] = success("v1", "app.apk", "driver.zip", "notes.txt")
+
+        refresh()()
+
+        assertEquals(listOf("app.apk", "driver.zip"), db.assetsOf(id).map { it.name })
     }
 
     @Test

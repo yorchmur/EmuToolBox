@@ -6,8 +6,11 @@ import androidx.lifecycle.viewModelScope
 import com.emutoolbox.data.db.PanelDao
 import com.emutoolbox.di.SupportedAbis
 import com.emutoolbox.domain.ReleaseAsset
-import com.emutoolbox.domain.sanitizeApkFileName
-import com.emutoolbox.domain.selectApk
+import com.emutoolbox.domain.decodeTags
+import com.emutoolbox.domain.downloadCandidates
+import com.emutoolbox.domain.downloadExtension
+import com.emutoolbox.domain.isDriversSource
+import com.emutoolbox.domain.sanitizeFileName
 import com.emutoolbox.domain.uniqueFileName
 import com.emutoolbox.shell.Details
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -16,14 +19,25 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 sealed interface DownloadAvailability {
     data class Available(val asset: ReleaseAsset) : DownloadAvailability
+    /** Two or more files a drivers source may download, in the order GitHub lists them. */
+    data class Choose(val assets: List<ReleaseAsset>) : DownloadAvailability
     data object NoRelease : DownloadAvailability
-    data object NoApk : DownloadAvailability
+    /** The release has nothing this source may download: no APK, or for a drivers source no APK or ZIP. */
+    data class NoFile(val isDrivers: Boolean) : DownloadAvailability
+}
+
+private fun DownloadAvailability.candidates(): List<ReleaseAsset> = when (this) {
+    is DownloadAvailability.Available -> listOf(asset)
+    is DownloadAvailability.Choose -> assets
+    else -> emptyList()
 }
 
 sealed interface DownloadMessage {
@@ -40,11 +54,13 @@ data class DetailsUiState(
     val webUrl: String? = null,
     val download: DownloadAvailability = DownloadAvailability.NoRelease,
     val downloadMessage: DownloadMessage? = null,
+    /** Whether the list of files to choose from is shown; only ever true with [DownloadAvailability.Choose]. */
+    val pickerOpen: Boolean = false,
 )
 
 @HiltViewModel
 class DetailsViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
+    private val savedStateHandle: SavedStateHandle,
     private val panelDao: PanelDao,
     private val downloader: Downloader,
     @param:SupportedAbis private val supportedAbis: List<String>,
@@ -57,28 +73,56 @@ class DetailsViewModel @Inject constructor(
         panelDao.observePanel(sourceId),
         panelDao.observeAssets(sourceId),
         message,
-    ) { row, assets, message ->
-        if (row == null) return@combine DetailsUiState(isLoaded = true)
+        savedStateHandle.getStateFlow(PICKER_OPEN, false),
+    ) { row, assets, message, pickerOpen ->
+        if (row == null) return@combine DetailsUiState(isLoaded = true) to pickerOpen
         val panel = row.panel
-        val apk = selectApk(assets.map { ReleaseAsset(it.name, it.downloadUrl) }, supportedAbis)
+        val isDrivers = isDriversSource(decodeTags(row.tags))
+        val candidates = downloadCandidates(assets.map { ReleaseAsset(it.name, it.downloadUrl) }, isDrivers, supportedAbis)
+        val download = when {
+            panel.latestTag == null -> DownloadAvailability.NoRelease
+            candidates.isEmpty() -> DownloadAvailability.NoFile(isDrivers)
+            candidates.size == 1 -> DownloadAvailability.Available(candidates.single())
+            else -> DownloadAvailability.Choose(candidates)
+        }
         DetailsUiState(
             isLoaded = true,
             name = row.name,
             previousTag = panel.previousTag,
             latestTag = panel.latestTag,
             webUrl = panel.releaseUrl?.takeIf(::isHttps) ?: row.url.takeIf(::isHttps),
-            download = when {
-                panel.latestTag == null -> DownloadAvailability.NoRelease
-                apk == null -> DownloadAvailability.NoApk
-                else -> DownloadAvailability.Available(apk)
-            },
+            download = download,
             downloadMessage = message,
-        )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DetailsUiState())
+            pickerOpen = pickerOpen && download is DownloadAvailability.Choose,
+        ) to pickerOpen
+    }.onEach { (state, pickerOpen) ->
+        // A Refresh left fewer than two files: close the list for good rather than hide it.
+        if (pickerOpen && !state.pickerOpen) savedStateHandle[PICKER_OPEN] = false
+    }.map { (state, _) -> state }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DetailsUiState())
 
+    /** Downloads the only candidate, or opens the list when there are several. */
     fun download() {
+        when (val download = uiState.value.download) {
+            is DownloadAvailability.Available -> start(download.asset)
+            is DownloadAvailability.Choose -> savedStateHandle[PICKER_OPEN] = true
+            else -> Unit
+        }
+    }
+
+    /** Closes the list and downloads [asset] if it is still one of the current candidates. */
+    fun download(asset: ReleaseAsset) {
+        val candidates = uiState.value.download.candidates()
+        savedStateHandle[PICKER_OPEN] = false
+        if (asset in candidates) start(asset)
+    }
+
+    fun dismissPicker() {
+        savedStateHandle[PICKER_OPEN] = false
+    }
+
+    private fun start(asset: ReleaseAsset) {
         val state = uiState.value
-        val asset = (state.download as? DownloadAvailability.Available)?.asset ?: return
         val tag = state.latestTag ?: return
         if (downloading) return
         downloading = true
@@ -97,9 +141,15 @@ class DetailsViewModel @Inject constructor(
 
     private suspend fun startDownload(asset: ReleaseAsset, tag: String, name: String): DownloadMessage {
         if (!isHttps(asset.downloadUrl)) return DownloadMessage.Failed
-        val fileName = uniqueFileName(sanitizeApkFileName(asset.name)) { downloader.exists(it) }
+        val fileName = uniqueFileName(sanitizeFileName(asset.name, downloadExtension(asset.name))) {
+            downloader.exists(it)
+        }
         val downloadId = downloader.enqueue(asset.downloadUrl, fileName, title = "$name $tag")
         panelDao.setPendingDownload(sourceId, downloadId, tag)
         return DownloadMessage.Started(fileName)
+    }
+
+    private companion object {
+        const val PICKER_OPEN = "pickerOpen"
     }
 }

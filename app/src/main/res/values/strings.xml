@@ -32,7 +32,7 @@
     <string name="add_source_error_invalid">Enter an https GitHub repository URL, such as https://github.com/owner/repo</string>
     <string name="add_source_error_duplicate">This repository is already in the list</string>
     <string name="add_source_tags">Tags</string>
-    <string name="add_source_tags_hint">Separate tags with commas</string>
+    <string name="add_source_tags_hint">Separate tags with commas. The tag \"Drivers\" allows ZIP downloads.</string>
     <string name="add_source_error_tags">Use at most 20 tags of up to 30 characters each</string>
 
     <!-- Edit source -->
@@ -79,7 +79,10 @@
     <string name="details_download">Download</string>
     <string name="details_no_release">No release is known yet. Refresh on the Apps screen first.</string>
     <string name="details_no_apk">The latest release has no APK.</string>
+    <string name="details_no_apk_or_zip">The latest release has no APK or ZIP.</string>
     <string name="details_download_started">Download started: %1$s. Progress is shown in the notification.</string>
     <string name="details_download_failed">The download could not be started.</string>
     <string name="details_no_browser">No browser available</string>
+    <string name="details_choose_file_title">Choose a file to download</string>
+    <string name="details_choose_file_dismiss">Cancel</string>
 </resources>
