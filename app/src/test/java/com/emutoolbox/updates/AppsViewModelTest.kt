@@ -95,6 +95,58 @@ class AppsViewModelTest {
         assertNull(vm.uiState.value.selectedTag)
     }
 
+    /** Mirrors `AppDatabaseTest.sortIgnoresCaseAndKeepsAddOrderForEqualNames`, so the fake and SQLite agree. */
+    @Test
+    fun `panels are sorted by name ignoring case with equal names in add order`() = runTest {
+        suspend fun addAs(name: String, repo: String) =
+            (sources.add(name, "https://github.com/o/$repo") as AddSourceResult.Added).id
+        addAs("Eden", "eden")
+        val first = addAs("Turnip", "turnip-a")
+        addAs("dolphin", "dolphin")
+        addAs("émulator", "emu-lower")
+        val second = addAs("turnip", "turnip-b")
+        addAs("Zelda", "zelda")
+        addAs("Émulator", "emu-upper")
+        addAs("Citra", "citra")
+        db.createMissingPanels()
+
+        val panels = viewModel().uiState.value.panels
+
+        assertEquals(
+            listOf("Citra", "dolphin", "Eden", "Turnip", "turnip", "Zelda", "Émulator", "émulator"),
+            panels.map { it.name },
+        )
+        assertEquals(listOf(first, second), panels.map { it.sourceId }.subList(3, 5))
+    }
+
+    @Test
+    fun `filters keep the name order`() = runTest {
+        withUpdate(add("PPSSPP", "Sony"))
+        withUpdate(add("Dolphin", "Nintendo"))
+        withUpdate(add("Azahar", "Nintendo"))
+        add("Citra", "Nintendo")
+        val vm = viewModel()
+
+        vm.selectTag("Nintendo")
+        assertEquals(listOf("Azahar", "Citra", "Dolphin"), vm.uiState.value.panels.map { it.name })
+
+        vm.selectTag(null)
+        vm.toggleUpdatesOnly()
+        assertEquals(listOf("Azahar", "Dolphin", "PPSSPP"), vm.uiState.value.panels.map { it.name })
+    }
+
+    @Test
+    fun `renaming a source moves its panel without a refresh`() = runTest {
+        val azahar = add("Azahar", "")
+        add("Dolphin", "")
+        add("PPSSPP", "")
+        val vm = viewModel()
+
+        sources.update(azahar, "RetroArch", "https://github.com/o/azahar")
+
+        assertEquals(listOf("Dolphin", "PPSSPP", "RetroArch"), vm.uiState.value.panels.map { it.name })
+    }
+
     @Test
     fun `only pre-releases failure is read back as such`() = runTest {
         val id = add("Beta", "")

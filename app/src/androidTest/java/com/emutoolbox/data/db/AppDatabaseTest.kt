@@ -32,8 +32,8 @@ class AppDatabaseTest {
     @After
     fun tearDown() = db.close()
 
-    private fun source(repo: String, createdAt: Long, owner: String = "o") = SourceEntity(
-        name = repo.uppercase(),
+    private fun source(repo: String, createdAt: Long, owner: String = "o", name: String = repo.uppercase()) = SourceEntity(
+        name = name,
         owner = owner,
         repo = repo,
         url = "https://github.com/$owner/$repo",
@@ -42,13 +42,40 @@ class AppDatabaseTest {
     )
 
     @Test
-    fun insertOrderIsPreserved() = runTest {
-        sources.insert(source("first", createdAt = 10))
-        sources.insert(source("second", createdAt = 20))
-        sources.insert(source("third", createdAt = 20))
+    fun sourcesAreSortedByName() = runTest {
+        sources.insert(source("ppsspp", createdAt = 10, name = "PPSSPP"))
+        sources.insert(source("azahar", createdAt = 20, name = "Azahar"))
+        sources.insert(source("dolphin", createdAt = 20, name = "Dolphin"))
+        panels.createMissingPanels()
 
-        assertEquals(listOf("first", "second", "third"), sources.observeAll().first().map { it.repo })
-        assertEquals(listOf("first", "second", "third"), sources.getAll().map { it.repo })
+        val expected = listOf("Azahar", "Dolphin", "PPSSPP")
+        assertEquals(expected, sources.observeAll().first().map { it.name })
+        assertEquals(expected, sources.getAll().map { it.name })
+        assertEquals(expected, panels.observePanels().first().map { it.name })
+    }
+
+    /**
+     * Same names, add order and expected order as `AppsViewModelTest`'s name-order case, which runs on
+     * `FakeDatabase`; if the fake drifts from SQLite, one of the two fails. NOCASE folds only `A`–`Z`, so
+     * "Émulator" and "émulator" sort by character code (after "Zelda") instead of tying in add order.
+     */
+    @Test
+    fun sortIgnoresCaseAndKeepsAddOrderForEqualNames() = runTest {
+        sources.insert(source("eden", createdAt = 10, name = "Eden"))
+        val upper = sources.insert(source("turnip-a", createdAt = 20, name = "Turnip"))
+        sources.insert(source("dolphin", createdAt = 30, name = "dolphin"))
+        sources.insert(source("emu-lower", createdAt = 40, name = "émulator"))
+        val lower = sources.insert(source("turnip-b", createdAt = 50, name = "turnip"))
+        sources.insert(source("zelda", createdAt = 60, name = "Zelda"))
+        sources.insert(source("emu-upper", createdAt = 70, name = "Émulator"))
+        sources.insert(source("citra", createdAt = 80, name = "Citra"))
+        panels.createMissingPanels()
+
+        val expected = listOf("Citra", "dolphin", "Eden", "Turnip", "turnip", "Zelda", "Émulator", "émulator")
+        assertEquals(expected, sources.observeAll().first().map { it.name })
+        assertEquals(expected, sources.getAll().map { it.name })
+        assertEquals(expected, panels.observePanels().first().map { it.name })
+        assertEquals(listOf(upper, lower), sources.getAll().map { it.id }.subList(3, 5))
     }
 
     @Test
@@ -237,15 +264,36 @@ class AppDatabaseTest {
         assertEquals("Sony,PSP", panels.observePanel(id).first()!!.tags)
     }
 
+    /** Saves "PPSSPP", "Dolphin" and "Azahar" in that order, with panels; returns their ids by name. */
+    private suspend fun threeNamedSources(): Map<String, Long> {
+        val ids = mapOf(
+            "PPSSPP" to sources.insert(source("ppsspp", createdAt = 10, name = "PPSSPP")),
+            "Dolphin" to sources.insert(source("dolphin", createdAt = 20, name = "Dolphin")),
+            "Azahar" to sources.insert(source("azahar", createdAt = 30, name = "Azahar")),
+        )
+        panels.createMissingPanels()
+        return ids
+    }
+
     @Test
-    fun editedSourceKeepsItsPosition() = runTest {
-        sources.insert(source("first", createdAt = 10))
-        val middle = sources.insert(source("second", createdAt = 20))
-        sources.insert(source("third", createdAt = 30))
+    fun editWithoutRenameKeepsPosition() = runTest {
+        val ids = threeNamedSources()
 
-        sources.updateSource(sources.getById(middle)!!.copy(repo = "zzz", repoKey = "o/zzz"), repoChanged = true)
+        sources.updateSource(sources.getById(ids.getValue("Dolphin"))!!.copy(repo = "zzz", repoKey = "o/zzz"), repoChanged = true)
 
-        assertEquals(listOf("first", "zzz", "third"), sources.getAll().map { it.repo })
+        assertEquals(listOf("azahar", "zzz", "ppsspp"), sources.getAll().map { it.repo })
+        assertEquals(listOf("Azahar", "Dolphin", "PPSSPP"), panels.observePanels().first().map { it.name })
+    }
+
+    @Test
+    fun renameMovesTheSourceToItsNewPlace() = runTest {
+        val ids = threeNamedSources()
+
+        sources.updateSource(sources.getById(ids.getValue("Azahar"))!!.copy(name = "RetroArch"), repoChanged = false)
+
+        val expected = listOf("Dolphin", "PPSSPP", "RetroArch")
+        assertEquals(expected, sources.getAll().map { it.name })
+        assertEquals(expected, panels.observePanels().first().map { it.name })
     }
 
     @Test

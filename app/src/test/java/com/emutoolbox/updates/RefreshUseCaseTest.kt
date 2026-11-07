@@ -76,7 +76,33 @@ class RefreshUseCaseTest {
         useCase()
 
         assertEquals(setOf(keep), db.panels.value.keys)
-        assertEquals(listOf("o/keep", "o/gone", "o/keep"), calls)
+        // Checks follow the Name order: "GONE" before "KEEP".
+        assertEquals(listOf("o/gone", "o/keep", "o/keep"), calls)
+    }
+
+    @Test
+    fun `sources are checked in name order`() = runTest {
+        sources.add("Zeta", "https://github.com/o/zeta")
+        sources.add("alpha", "https://github.com/o/alpha")
+        sources.add("Mid", "https://github.com/o/mid")
+
+        refresh()()
+
+        assertEquals(listOf("o/alpha", "o/mid", "o/zeta"), calls)
+    }
+
+    @Test
+    fun `under a rate limit the first source by name is the one checked`() = runTest {
+        sources.add("Zeta", "https://github.com/o/zeta")
+        sources.add("Alpha", "https://github.com/o/alpha")
+        val limitedChecker = ReleaseChecker { owner, repo, _ ->
+            calls += "$owner/$repo"
+            CheckResult.Failure(CheckError.RateLimited(resetAtMillis = 9_000))
+        }
+
+        refresh(limitedChecker)()
+
+        assertEquals(listOf("o/alpha"), calls)
     }
 
     @Test

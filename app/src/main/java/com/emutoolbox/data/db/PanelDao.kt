@@ -13,7 +13,8 @@ private const val SAME_REPO = "EXISTS (SELECT 1 FROM source WHERE id = :sourceId
 interface PanelDao {
     @Query(
         "SELECT panel.*, source.name AS name, source.url AS url, source.tags AS tags FROM panel " +
-            "INNER JOIN source ON source.id = panel.sourceId ORDER BY source.createdAt, source.id",
+            "INNER JOIN source ON source.id = panel.sourceId " +
+            "ORDER BY source.name COLLATE NOCASE, source.createdAt, source.id",
     )
     fun observePanels(): Flow<List<PanelWithSource>>
 

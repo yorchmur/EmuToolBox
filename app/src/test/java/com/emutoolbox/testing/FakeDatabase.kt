@@ -190,5 +190,9 @@ class FakeDatabase : SourceDao, PanelDao {
     private fun pointsAt(sourceId: Long, repoKey: String) =
         sources.value.any { it.id == sourceId && it.repoKey == repoKey }
 
-    private val sourceOrder = compareBy<SourceEntity>({ it.createdAt }, { it.id })
+    /** As the DAOs' `ORDER BY name COLLATE NOCASE, createdAt, id`. */
+    private val sourceOrder = compareBy<SourceEntity>({ asciiLowercase(it.name) }, { it.createdAt }, { it.id })
+
+    /** SQLite's NOCASE folds only `A`–`Z`; `lowercase()` would also fold letters such as "É". */
+    private fun asciiLowercase(s: String) = String(CharArray(s.length) { i -> s[i].let { if (it in 'A'..'Z') it + 32 else it } })
 }

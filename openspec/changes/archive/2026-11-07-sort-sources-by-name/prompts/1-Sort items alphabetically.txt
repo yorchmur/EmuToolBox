@@ -1,0 +1,1 @@
+Items in the list in the Apps and in the Settings screen must me always sorted by the name field

@@ -9,10 +9,10 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface SourceDao {
-    @Query("SELECT * FROM source ORDER BY createdAt, id")
+    @Query("SELECT * FROM source ORDER BY name COLLATE NOCASE, createdAt, id")
     fun observeAll(): Flow<List<SourceEntity>>
 
-    @Query("SELECT * FROM source ORDER BY createdAt, id")
+    @Query("SELECT * FROM source ORDER BY name COLLATE NOCASE, createdAt, id")
     suspend fun getAll(): List<SourceEntity>
 
     @Query("SELECT * FROM source WHERE id = :id")
@@ -28,7 +28,7 @@ interface SourceDao {
     @Query("DELETE FROM source WHERE id = :id")
     suspend fun deleteById(id: Long)
 
-    /** Leaves `id` and `createdAt` as they are, so the source keeps its place in the list. */
+    /** Leaves `id` and `createdAt` as they are; `createdAt` still breaks ties between equal names in the list order. */
     @Query(
         "UPDATE source SET name = :name, owner = :owner, repo = :repo, url = :url, repoKey = :repoKey, " +
             "tags = :tags, includePrereleases = :includePrereleases WHERE id = :id",

@@ -62,11 +62,12 @@ class AppsTagFilterTest {
 
     @Test
     fun choosingATagShowsOnlyItsPanelsAndAllRestoresThem() {
-        choose("Nintendo")
+        // The drop-down keeps the first spelling in panel order: Citra's "nintendo" comes before Dolphin's.
+        choose("nintendo")
 
         assertPanels(dolphin, citra)
-        composeRule.onNodeWithText("Tag: Nintendo").assertIsDisplayed()
-        composeRule.onNodeWithTag("filter_button").assertContentDescriptionEquals("Filtered by Nintendo")
+        composeRule.onNodeWithText("Tag: nintendo").assertIsDisplayed()
+        composeRule.onNodeWithTag("filter_button").assertContentDescriptionEquals("Filtered by nintendo")
 
         choose("All")
 

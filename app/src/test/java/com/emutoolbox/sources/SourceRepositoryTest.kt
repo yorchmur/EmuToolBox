@@ -78,14 +78,25 @@ class SourceRepositoryTest {
     }
 
     @Test
-    fun `sources are listed in insertion order and can be deleted`() = runTest {
-        val first = repository.add("First", "https://github.com/a/one") as AddSourceResult.Added
+    fun `sources are listed by name and can be deleted`() = runTest {
         repository.add("Second", "https://github.com/a/two")
+        val first = repository.add("First", "https://github.com/a/one") as AddSourceResult.Added
 
         assertEquals(listOf("First", "Second"), repository.observeSources().first().map { it.name })
 
         repository.delete(first.id)
         assertEquals(listOf("Second"), repository.observeSources().first().map { it.name })
+    }
+
+    @Test
+    fun `renaming a source moves it to its new place in the list`() = runTest {
+        val azahar = add("Azahar", "https://github.com/a/azahar")
+        add("Dolphin", "https://github.com/a/dolphin")
+        add("PPSSPP", "https://github.com/a/ppsspp")
+
+        assertEquals(UpdateSourceResult.Updated, repository.update(azahar, "RetroArch", "https://github.com/a/azahar"))
+
+        assertEquals(listOf("Dolphin", "PPSSPP", "RetroArch"), repository.observeSources().first().map { it.name })
     }
 
     private suspend fun add(name: String, url: String) = (repository.add(name, url) as AddSourceResult.Added).id

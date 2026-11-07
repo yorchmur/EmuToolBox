@@ -142,21 +142,39 @@ class EditSourceTest {
     }
 
     @Test
-    fun renamedRowKeepsItsPosition() {
-        add("Dolphin", "https://github.com/dolphin-emu/dolphin")
+    fun editedRowKeepsItsPosition() {
         add("PPSSPP", "https://github.com/hrydgard/ppsspp")
-        add("Citra", "https://github.com/citra-emu/citra")
-        openEdit("PPSSPP")
+        add("Dolphin", "https://github.com/dolphin-emu/dolphin")
+        add("Azahar", "https://github.com/azahar-emu/azahar")
+        openEdit("Dolphin")
 
-        nameField.performTextReplacement("PPSSPP Gold")
+        sourceField.performTextReplacement("https://github.com/dolphin-emu/dolphin-mmj")
+        accept.performClick()
+        waitUntilClosed()
+
+        val first = top(composeRule.onNodeWithText("Azahar"))
+        val edited = top(composeRule.onNodeWithText("Dolphin"))
+        val last = top(composeRule.onNodeWithText("PPSSPP"))
+        assertTrue("edited row stays second", first < edited && edited < last)
+        assertEquals(listOf("Azahar", "Dolphin", "PPSSPP"), saved().map { it.name })
+    }
+
+    @Test
+    fun renamedRowMoves() {
+        add("PPSSPP", "https://github.com/hrydgard/ppsspp")
+        add("Dolphin", "https://github.com/dolphin-emu/dolphin")
+        add("Azahar", "https://github.com/azahar-emu/azahar")
+        openEdit("Azahar")
+
+        nameField.performTextReplacement("RetroArch")
         accept.performClick()
         waitUntilClosed()
 
         val first = top(composeRule.onNodeWithText("Dolphin"))
-        val edited = top(composeRule.onNodeWithText("PPSSPP Gold"))
-        val last = top(composeRule.onNodeWithText("Citra"))
-        assertTrue("edited row stays second", first < edited && edited < last)
-        assertEquals(listOf("Dolphin", "PPSSPP Gold", "Citra"), saved().map { it.name })
+        val middle = top(composeRule.onNodeWithText("PPSSPP"))
+        val renamed = top(composeRule.onNodeWithText("RetroArch"))
+        assertTrue("renamed row moves to the end", first < middle && middle < renamed)
+        assertEquals(listOf("Dolphin", "PPSSPP", "RetroArch"), saved().map { it.name })
     }
 
     @Test
@@ -212,7 +230,7 @@ class EditSourceTest {
         accept.performClick()
 
         composeRule.onNodeWithText("This repository is already in the list").assertIsDisplayed()
-        assertEquals(listOf("libretro/retroarch", "hrydgard/ppsspp"), saved().map { it.repoKey })
+        assertEquals(listOf("hrydgard/ppsspp", "libretro/retroarch"), saved().map { it.repoKey })
     }
 
     private val prereleasesSwitch get() = composeRule.onNodeWithTag("prereleases_switch")
