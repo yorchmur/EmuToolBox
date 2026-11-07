@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -9,6 +10,24 @@ plugins {
     alias(libs.plugins.room)
 }
 
+/**
+ * Release signing comes from the gitignored local.properties (`release.*` keys) or, failing that, from
+ * the `RELEASE_*` environment variables. Without either, release builds are left unsigned.
+ */
+val releaseSigning: Map<String, String>? = run {
+    val local = Properties().apply {
+        rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(::load)
+    }
+    fun value(key: String, env: String) = local.getProperty("release.$key") ?: System.getenv(env)
+    val values = mapOf(
+        "storeFile" to value("storeFile", "RELEASE_STORE_FILE"),
+        "storePassword" to value("storePassword", "RELEASE_STORE_PASSWORD"),
+        "keyAlias" to value("keyAlias", "RELEASE_KEY_ALIAS"),
+        "keyPassword" to value("keyPassword", "RELEASE_KEY_PASSWORD"),
+    )
+    if (values.values.all { !it.isNullOrBlank() }) values.mapValues { it.value!! } else null
+}
+
 android {
     namespace = "com.emutoolbox"
     compileSdk = 37
@@ -17,14 +36,26 @@ android {
         applicationId = "com.emutoolbox"
         minSdk = 29
         targetSdk = 37
-        versionCode = 15
-        versionName = "0.0.10"
+        versionCode = 16
+        versionName = "0.0.11"
 
         testInstrumentationRunner = "com.emutoolbox.HiltTestRunner"
     }
 
+    signingConfigs {
+        if (releaseSigning != null) {
+            create("release") {
+                storeFile = file(releaseSigning.getValue("storeFile"))
+                storePassword = releaseSigning.getValue("storePassword")
+                keyAlias = releaseSigning.getValue("keyAlias")
+                keyPassword = releaseSigning.getValue("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
