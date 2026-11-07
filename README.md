@@ -1,0 +1,135 @@
+# EmuToolBox
+
+EmuToolBox is an Android app that keeps track of emulators and other apps released on GitHub. Add the
+GitHub repositories you follow, tap **Refresh**, and it shows which ones have a new release. From there
+you can open the release page or download the APK (or driver ZIP) straight to your Downloads folder.
+
+It has a fixed light theme modelled on the original Game Boy.
+
+- **Runs on:** Android 10 (API 29) and later, targets Android 17 (API 37)
+- **Permissions:** Internet only. It needs no storage permission and never installs packages itself.
+
+## Install
+
+Download `EmuToolBox-<version>.apk` from the
+[Releases page](https://github.com/yorchmur/EmuToolBox/releases) and open it on your device. Android
+will ask you to allow installs from your browser or file manager the first time.
+
+## Using it
+
+### Add sources (Settings)
+
+Open the drawer and choose **Settings**, then **Add**. Each source has:
+
+- **Name**: how the app is labelled on the Apps screen.
+- **Source**: a GitHub repository URL, `https://github.com/<owner>/<repo>`. You can paste a GitHub page
+  URL too, such as `.../releases`, `.../releases/latest`, `.../releases/tag/<tag>` or `.../tree/<ref>`;
+  everything after the repository name is dropped when saving. The same repository can't be added twice.
+- **Tags** (optional): comma-separated labels for filtering, up to 20 tags of 30 characters each.
+  Duplicates (ignoring case) are removed.
+- **Include pre-releases**: off by default. When on, Refresh also considers pre-releases.
+
+Sources are listed by name and can be edited or deleted from the same screen. Changing a source to a
+different repository clears its stored release information.
+
+### Check for updates (Apps)
+
+The Apps screen opens at launch and shows one panel per source, sorted by name. **Refresh** looks up
+each source's latest GitHub release (drafts are never counted) and marks the panel as:
+
+- **Update available**: the latest release tag differs from the one you last downloaded through
+  EmuToolBox. A source you've never downloaded counts as having an update.
+- **Up to date**
+- **Check failed**: for example no network, repository not found, no releases, or GitHub's rate limit.
+  One source failing doesn't stop the others.
+
+The counter shows how many visible panels have an update; tap it to show only those. The tag filter
+narrows the list to sources with a given tag. Results are kept between launches.
+
+EmuToolBox calls the GitHub API without signing in, so GitHub's limit for anonymous requests
+(60 an hour) applies.
+
+### Release details and downloads
+
+**Details** on a panel shows the previous and new versions, plus two actions:
+
+- **Web** opens the release page in your browser.
+- **Download** saves the release's APK to the public Downloads folder through Android's download manager,
+  which shows its progress notification. When the release has several APKs, it picks the one for your
+  device's CPU architecture, then a "universal" one, then the first.
+
+A source tagged **Drivers** (any letter case) can also download ZIP files. If its release has more than
+one APK or ZIP, you choose which one from a list.
+
+When a download finishes, its tag becomes the source's previous version, which clears the update sign.
+Files are only fetched over HTTPS, never overwrite an existing file, and are never installed, opened or
+extracted by the app.
+
+## Building
+
+Requirements: Android Studio with its bundled JDK (Java 17 or later) and the Android SDK for API 37.
+
+```bash
+./gradlew :app:assembleDebug
+```
+
+```bash
+./gradlew :app:testDebugUnitTest
+```
+
+```bash
+./gradlew :app:connectedDebugAndroidTest
+```
+
+On Windows use `gradlew.bat`. If `JAVA_HOME` isn't set, point it at Android Studio's `jbr` folder.
+
+### Stack
+
+Kotlin, Jetpack Compose with Material 3, Navigation Compose, Room, Hilt, Retrofit with OkHttp, and
+kotlinx.serialization. Source layout under `app/src/main/java/com/emutoolbox/`:
+
+| Package | Contents |
+| --- | --- |
+| `shell` | App shell, drawer navigation and routes |
+| `updates` | Apps screen, Refresh, filters |
+| `details` | Details screen and downloads |
+| `sources` | Settings, add and edit source screens, source repository |
+| `domain` | GitHub URL parsing, tags, APK selection, update rules |
+| `data` | Room database and the GitHub API client |
+| `ui/theme` | Game Boy palette and component styles |
+
+### Release signing
+
+Release builds are signed when these keys are in the gitignored `local.properties`:
+
+```properties
+release.storeFile=C:/path/to/emutoolbox-release.jks
+release.storePassword=...
+release.keyAlias=...
+release.keyPassword=...
+```
+
+or the matching `RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS` and
+`RELEASE_KEY_PASSWORD` environment variables. Without them, `assembleRelease` produces an unsigned APK.
+Keep the keystore backed up: every update must be signed with the same key.
+
+### Publishing a release
+
+`scripts/release.ps1` builds the signed release APK and publishes it as GitHub release
+`v<versionName>`. It checks first that the working tree is clean, `main` is pushed, the tag doesn't
+exist yet, the GitHub CLI is signed in and signing is configured. It never commits or pushes.
+
+```powershell
+./scripts/release.ps1 -NotesFile notes.md
+```
+
+Options: `-Prerelease`, `-Draft`, and `-DryRun` (build and verify without publishing). In Claude Code,
+the `/release` command bumps the version if needed, writes the release notes and runs the script.
+
+## Development workflow
+
+- Every commit bumps `versionCode` by 1 and the patch number of `versionName` in
+  `app/build.gradle.kts` (see [CLAUDE.md](CLAUDE.md)).
+- Features are specified with [OpenSpec](https://github.com/Fission-AI/OpenSpec). The current
+  behaviour is described in `openspec/specs/` (`app-shell`, `source-management`, `update-checking`,
+  `release-details`, `visual-theme`), and proposed changes live in `openspec/changes/`.
