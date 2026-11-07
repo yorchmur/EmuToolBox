@@ -212,6 +212,7 @@ class AppsScreenTest {
                     panel(4, "Offline", PanelStatus.UPDATE_AVAILABLE, failure = CheckError.NoNetwork),
                     panel(5, "Empty", PanelStatus.NOT_CHECKED, latest = null, failure = CheckError.NoReleases),
                     panel(6, "Limited", PanelStatus.NOT_CHECKED, latest = null, failure = CheckError.RateLimited(reset)),
+                    panel(7, "Beta", PanelStatus.NOT_CHECKED, latest = null, failure = CheckError.OnlyPreReleases),
                 ),
                 isLoading = false,
             ),
@@ -228,6 +229,7 @@ class AppsScreenTest {
         panelNode(4, "Check failed: no network").assertExists()
         panelNode(5, "Check failed: no releases").assertExists()
         panelNode(6, "Check failed: GitHub limit reached, try again after $time").assertExists()
+        panelNode(7, "Check failed: only pre-releases (turn on Include pre-releases in Settings)").assertExists()
     }
 
     @Test

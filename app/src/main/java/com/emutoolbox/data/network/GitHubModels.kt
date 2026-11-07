@@ -7,6 +7,8 @@ import kotlinx.serialization.Serializable
 data class ReleaseDto(
     @SerialName("tag_name") val tagName: String,
     @SerialName("html_url") val htmlUrl: String,
+    val draft: Boolean = false,
+    val prerelease: Boolean = false,
     val assets: List<AssetDto> = emptyList(),
 )
 
@@ -14,9 +16,4 @@ data class ReleaseDto(
 data class AssetDto(
     val name: String,
     @SerialName("browser_download_url") val browserDownloadUrl: String,
-)
-
-@Serializable
-data class RepositoryDto(
-    @SerialName("full_name") val fullName: String,
 )

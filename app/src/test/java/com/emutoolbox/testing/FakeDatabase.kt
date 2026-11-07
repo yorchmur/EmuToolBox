@@ -59,12 +59,20 @@ class FakeDatabase : SourceDao, PanelDao {
         url: String,
         repoKey: String,
         tags: String,
+        includePrereleases: Boolean,
     ): Int {
         if (sources.value.none { it.id == id }) return 0
         if (sources.value.any { it.id != id && it.repoKey == repoKey }) throw SQLiteConstraintException("UNIQUE repoKey")
         sources.update { list ->
             list.map {
-                if (it.id == id) it.copy(name = name, owner = owner, repo = repo, url = url, repoKey = repoKey, tags = tags) else it
+                if (it.id == id) {
+                    it.copy(
+                        name = name, owner = owner, repo = repo, url = url, repoKey = repoKey, tags = tags,
+                        includePrereleases = includePrereleases,
+                    )
+                } else {
+                    it
+                }
             }
         }
         return 1

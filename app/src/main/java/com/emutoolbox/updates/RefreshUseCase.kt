@@ -74,7 +74,7 @@ class RefreshUseCase @Inject constructor(
 
     /** An unexpected error fails only this source, instead of cancelling the others' checks. */
     private suspend fun checkIsolated(source: SourceEntity): CheckResult = try {
-        checker.check(source.owner, source.repo)
+        checker.check(source.owner, source.repo, source.includePrereleases)
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
@@ -114,6 +114,7 @@ class RefreshUseCase @Inject constructor(
         CheckError.NoNetwork -> PanelErrorKind.NO_NETWORK
         CheckError.NotFound -> PanelErrorKind.NOT_FOUND
         CheckError.NoReleases -> PanelErrorKind.NO_RELEASES
+        CheckError.OnlyPreReleases -> PanelErrorKind.ONLY_PRERELEASES
         is CheckError.RateLimited -> PanelErrorKind.RATE_LIMITED
         is CheckError.Unknown -> PanelErrorKind.UNKNOWN
     }

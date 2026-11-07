@@ -9,6 +9,7 @@ import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import retrofit2.http.GET
 import retrofit2.http.Path
+import retrofit2.http.Query
 import java.util.concurrent.TimeUnit
 
 /** Owner and repo are URL-encoded by Retrofit and only ever come from validated sources. */
@@ -16,8 +17,13 @@ interface GitHubApi {
     @GET("repos/{owner}/{repo}/releases/latest")
     suspend fun latestRelease(@Path("owner") owner: String, @Path("repo") repo: String): Response<ReleaseDto>
 
-    @GET("repos/{owner}/{repo}")
-    suspend fun repository(@Path("owner") owner: String, @Path("repo") repo: String): Response<RepositoryDto>
+    /** Newest first; includes pre-releases, and drafts only for authenticated callers with push access. */
+    @GET("repos/{owner}/{repo}/releases")
+    suspend fun listReleases(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Query("per_page") perPage: Int,
+    ): Response<List<ReleaseDto>>
 
     companion object {
         const val BASE_URL = "https://api.github.com/"

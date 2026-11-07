@@ -270,4 +270,58 @@ class AddSourceViewModelTest {
         assertTrue(vm.uiState.value.isSaved)
         assertTrue(db.getAll().isEmpty())
     }
+
+    @Test
+    fun `include pre-releases starts off and does not enable Accept`() {
+        val vm = viewModel()
+        assertFalse(vm.uiState.value.includePrereleases)
+
+        vm.onIncludePrereleasesChange(true)
+
+        assertTrue(vm.uiState.value.includePrereleases)
+        assertFalse(vm.uiState.value.canAccept)
+    }
+
+    @Test
+    fun `include pre-releases is saved with a new source`() = runTest {
+        val vm = viewModel()
+        vm.onNameChange("BoxShelf")
+        vm.onSourceChange("https://github.com/sassiestrhihno/boxshelf-beta/releases")
+        vm.onIncludePrereleasesChange(true)
+
+        vm.accept()
+
+        assertTrue(vm.uiState.value.isSaved)
+        val source = db.getAll().single()
+        assertTrue(source.includePrereleases)
+        assertEquals("https://github.com/sassiestrhihno/boxshelf-beta", source.url)
+    }
+
+    @Test
+    fun `edit mode is prefilled with the saved pre-release setting`() = runTest {
+        val id = (repository.add("Beta", "https://github.com/a/beta", includePrereleases = true) as AddSourceResult.Added).id
+
+        assertTrue(editViewModel(id).uiState.value.includePrereleases)
+    }
+
+    @Test
+    fun `recreated edit form keeps the changed pre-release setting`() = runTest {
+        val id = saved("PPSSPP", "https://github.com/hrydgard/ppsspp")
+        val handle = SavedStateHandle(mapOf(AddSource.SOURCE_ID to id))
+        editViewModel(id, handle).onIncludePrereleasesChange(true)
+
+        assertTrue(editViewModel(id, handle).uiState.value.includePrereleases)
+    }
+
+    @Test
+    fun `turning pre-releases on while editing saves it`() = runTest {
+        val id = saved("PPSSPP", "https://github.com/hrydgard/ppsspp")
+        val vm = editViewModel(id)
+        vm.onIncludePrereleasesChange(true)
+
+        vm.accept()
+
+        assertTrue(vm.uiState.value.isSaved)
+        assertTrue(db.getById(id)!!.includePrereleases)
+    }
 }

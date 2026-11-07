@@ -184,6 +184,30 @@ class AppDatabaseTest {
     }
 
     @Test
+    fun preReleaseSwitchUpdateKeepsReleaseInformation() = runTest {
+        val id = checkedSource()
+        val before = panels.observePanel(id).first()!!.panel
+        val switched = sources.getById(id)!!.copy(includePrereleases = true)
+
+        assertTrue(sources.updateSource(switched, repoChanged = false))
+
+        assertTrue(sources.getById(id)!!.includePrereleases)
+        assertEquals(before, panels.observePanel(id).first()!!.panel)
+        assertEquals("v2", before.latestTag)
+        assertEquals(listOf("a.apk"), panels.observeAssets(id).first().map { it.name })
+    }
+
+    @Test
+    fun onlyPreReleasesFailureRoundTrips() = runTest {
+        val id = sources.insert(source("app", createdAt = 1))
+        panels.createMissingPanels()
+
+        panels.recordFailure(id, "o/app", PanelErrorKind.ONLY_PRERELEASES, null, null, 6)
+
+        assertEquals(PanelErrorKind.ONLY_PRERELEASES, panels.observePanel(id).first()!!.panel.errorKind)
+    }
+
+    @Test
     fun sameRepositoryUpdateKeepsReleaseInformation() = runTest {
         val id = checkedSource()
         val before = panels.observePanel(id).first()!!.panel

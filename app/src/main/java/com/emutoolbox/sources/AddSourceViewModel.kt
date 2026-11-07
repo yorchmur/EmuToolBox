@@ -24,6 +24,8 @@ data class AddSourceUiState(
     val sourceError: SourceFieldError? = null,
     /** The tags break `MAX_TAGS` or `MAX_TAG_LENGTH`. */
     val tagsError: Boolean = false,
+    /** Refresh also considers pre-releases for this source; does not affect [canAccept]. */
+    val includePrereleases: Boolean = false,
     val isEdit: Boolean = false,
     val isSaving: Boolean = false,
     /** The form is done (saved, or the edited source is gone) and should close. */
@@ -52,13 +54,18 @@ class AddSourceViewModel @Inject constructor(
         savedStateHandle.getStateFlow(KEY_TAGS_ERROR, false),
     ) { name, source, tags, error, tagsError -> Input(name, source, tags, error, tagsError) }
 
-    val uiState: StateFlow<AddSourceUiState> = combine(input, progress) { input, progress ->
+    val uiState: StateFlow<AddSourceUiState> = combine(
+        input,
+        savedStateHandle.getStateFlow(KEY_PRERELEASES, false),
+        progress,
+    ) { input, includePrereleases, progress ->
         AddSourceUiState(
             name = input.name,
             source = input.source,
             tags = input.tags,
             sourceError = input.sourceError?.let(SourceFieldError::valueOf),
             tagsError = input.tagsError,
+            includePrereleases = includePrereleases,
             isEdit = sourceId != null,
             isSaving = progress == Progress.SAVING,
             isSaved = progress == Progress.SAVED,
@@ -80,6 +87,7 @@ class AddSourceViewModel @Inject constructor(
             savedStateHandle[KEY_NAME] = saved.name
             savedStateHandle[KEY_SOURCE] = saved.url
             savedStateHandle[KEY_TAGS] = formatTags(decodeTags(saved.tags))
+            savedStateHandle[KEY_PRERELEASES] = saved.includePrereleases
             savedStateHandle[KEY_PREFILLED] = true
         }
     }
@@ -98,6 +106,10 @@ class AddSourceViewModel @Inject constructor(
         savedStateHandle[KEY_TAGS_ERROR] = false
     }
 
+    fun onIncludePrereleasesChange(value: Boolean) {
+        savedStateHandle[KEY_PRERELEASES] = value
+    }
+
     fun accept() {
         val state = currentState()
         if (!state.canAccept || progress.value != Progress.EDITING) return
@@ -110,7 +122,7 @@ class AddSourceViewModel @Inject constructor(
         }
     }
 
-    private suspend fun add(state: AddSourceUiState): Outcome = when (repository.add(state.name, state.source, state.tags)) {
+    private suspend fun add(state: AddSourceUiState): Outcome = when (repository.add(state.name, state.source, state.tags, state.includePrereleases)) {
         is AddSourceResult.Added -> Outcome(done = true)
         AddSourceResult.InvalidUrl -> Outcome(error = SourceFieldError.INVALID_URL)
         AddSourceResult.Duplicate -> Outcome(error = SourceFieldError.DUPLICATE)
@@ -119,7 +131,7 @@ class AddSourceViewModel @Inject constructor(
     }
 
     private suspend fun update(id: Long, state: AddSourceUiState): Outcome =
-        when (repository.update(id, state.name, state.source, state.tags)) {
+        when (repository.update(id, state.name, state.source, state.tags, state.includePrereleases)) {
             UpdateSourceResult.Updated, UpdateSourceResult.NotFound -> Outcome(done = true)
             UpdateSourceResult.InvalidUrl -> Outcome(error = SourceFieldError.INVALID_URL)
             UpdateSourceResult.Duplicate -> Outcome(error = SourceFieldError.DUPLICATE)
@@ -133,6 +145,7 @@ class AddSourceViewModel @Inject constructor(
         tags = savedStateHandle[KEY_TAGS] ?: "",
         sourceError = savedStateHandle.get<String>(KEY_ERROR)?.let(SourceFieldError::valueOf),
         tagsError = savedStateHandle[KEY_TAGS_ERROR] ?: false,
+        includePrereleases = savedStateHandle[KEY_PRERELEASES] ?: false,
         isEdit = sourceId != null,
         isSaving = progress.value == Progress.SAVING,
         isSaved = progress.value == Progress.SAVED,
@@ -160,6 +173,7 @@ class AddSourceViewModel @Inject constructor(
         const val KEY_TAGS = "tags"
         const val KEY_ERROR = "sourceError"
         const val KEY_TAGS_ERROR = "tagsError"
+        const val KEY_PRERELEASES = "includePrereleases"
         const val KEY_PREFILLED = "prefilled"
     }
 }

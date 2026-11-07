@@ -123,6 +123,7 @@ fun PanelWithSource.toUi(): PanelUi = PanelUi(
         PanelErrorKind.NO_NETWORK -> CheckError.NoNetwork
         PanelErrorKind.NOT_FOUND -> CheckError.NotFound
         PanelErrorKind.NO_RELEASES -> CheckError.NoReleases
+        PanelErrorKind.ONLY_PRERELEASES -> CheckError.OnlyPreReleases
         PanelErrorKind.RATE_LIMITED -> CheckError.RateLimited(panel.rateLimitResetAt)
         PanelErrorKind.UNKNOWN -> CheckError.Unknown(panel.errorDetail?.toIntOrNull())
     },

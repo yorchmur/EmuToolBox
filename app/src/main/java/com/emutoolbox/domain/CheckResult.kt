@@ -9,6 +9,9 @@ sealed interface CheckError {
     data object NotFound : CheckError
     data object NoReleases : CheckError
 
+    /** Every release is a pre-release and the source does not include them. */
+    data object OnlyPreReleases : CheckError
+
     /** [resetAtMillis] is when GitHub said requests will be accepted again, if it said. */
     data class RateLimited(val resetAtMillis: Long?) : CheckError
     data class Unknown(val httpCode: Int?) : CheckError
@@ -19,7 +22,10 @@ sealed interface CheckResult {
     data class Failure(val error: CheckError) : CheckResult
 }
 
-/** Looks up the latest published release of an already validated repository. */
+/**
+ * Looks up the latest release of an already validated repository: the newest stable one, or with
+ * [includePrereleases] the newest one whether stable or pre-release. Drafts never count.
+ */
 fun interface ReleaseChecker {
-    suspend fun check(owner: String, repo: String): CheckResult
+    suspend fun check(owner: String, repo: String, includePrereleases: Boolean): CheckResult
 }

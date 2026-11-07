@@ -431,6 +431,7 @@ private fun FailureSign(error: CheckError) {
         CheckError.NoNetwork -> stringResource(R.string.reason_no_network)
         CheckError.NotFound -> stringResource(R.string.reason_not_found)
         CheckError.NoReleases -> stringResource(R.string.reason_no_releases)
+        CheckError.OnlyPreReleases -> stringResource(R.string.reason_only_prereleases)
         is CheckError.RateLimited -> error.resetAtMillis
             ?.let { stringResource(R.string.reason_rate_limited_until, formatTime(it)) }
             ?: stringResource(R.string.reason_rate_limited)

@@ -5,6 +5,8 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -14,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.espresso.Espresso
@@ -210,6 +213,46 @@ class EditSourceTest {
 
         composeRule.onNodeWithText("This repository is already in the list").assertIsDisplayed()
         assertEquals(listOf("libretro/retroarch", "hrydgard/ppsspp"), saved().map { it.repoKey })
+    }
+
+    private val prereleasesSwitch get() = composeRule.onNodeWithTag("prereleases_switch")
+
+    @Test
+    fun editOpensWithSavedPrereleaseSetting() {
+        runBlocking { repository.add("Beta", "https://github.com/a/beta", includePrereleases = true) }
+        add("PPSSPP", "https://github.com/hrydgard/ppsspp")
+
+        openEdit("Beta")
+        prereleasesSwitch.performScrollTo().assertIsOn()
+        Espresso.pressBack()
+        waitUntilClosed()
+
+        openEdit("PPSSPP")
+        prereleasesSwitch.performScrollTo().assertIsOff()
+    }
+
+    @Test
+    fun turningPrereleasesOnSavesIt() {
+        val id = add("PPSSPP", "https://github.com/hrydgard/ppsspp")
+        openEdit("PPSSPP")
+
+        prereleasesSwitch.performScrollTo().performClick()
+        accept.performClick()
+        waitUntilClosed()
+
+        assertTrue(saved().single { it.id == id }.includePrereleases)
+    }
+
+    @Test
+    fun changedPrereleaseSettingSurvivesRecreation() {
+        add("PPSSPP", "https://github.com/hrydgard/ppsspp")
+        openEdit("PPSSPP")
+        prereleasesSwitch.performScrollTo().performClick()
+
+        composeRule.activityRule.scenario.recreate()
+
+        composeRule.onNodeWithText("Edit source").assertIsDisplayed()
+        prereleasesSwitch.performScrollTo().assertIsOn()
     }
 
     @Test

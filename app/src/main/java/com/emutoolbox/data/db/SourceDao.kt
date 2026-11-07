@@ -31,7 +31,7 @@ interface SourceDao {
     /** Leaves `id` and `createdAt` as they are, so the source keeps its place in the list. */
     @Query(
         "UPDATE source SET name = :name, owner = :owner, repo = :repo, url = :url, repoKey = :repoKey, " +
-            "tags = :tags WHERE id = :id",
+            "tags = :tags, includePrereleases = :includePrereleases WHERE id = :id",
     )
     suspend fun updateRow(
         id: Long,
@@ -41,6 +41,7 @@ interface SourceDao {
         url: String,
         repoKey: String,
         tags: String,
+        includePrereleases: Boolean,
     ): Int
 
     @Query(
@@ -60,7 +61,10 @@ interface SourceDao {
      */
     @Transaction
     suspend fun updateSource(source: SourceEntity, repoChanged: Boolean): Boolean {
-        val updated = updateRow(source.id, source.name, source.owner, source.repo, source.url, source.repoKey, source.tags)
+        val updated = updateRow(
+            source.id, source.name, source.owner, source.repo, source.url, source.repoKey, source.tags,
+            source.includePrereleases,
+        )
         if (updated == 0) return false
         if (repoChanged) {
             resetPanel(source.id)

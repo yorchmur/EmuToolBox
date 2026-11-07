@@ -34,7 +34,7 @@ class RefreshUseCaseTest {
     /** Results per `owner/repo`; anything not listed succeeds with tag v1. */
     private val results = mutableMapOf<String, CheckResult>()
     private val calls = mutableListOf<String>()
-    private val checker = ReleaseChecker { owner, repo ->
+    private val checker = ReleaseChecker { owner, repo, _ ->
         calls += "$owner/$repo"
         results["$owner/$repo"] ?: success("v1")
     }
@@ -106,8 +106,8 @@ class RefreshUseCaseTest {
     fun `unexpected error fails only that source`() = runTest {
         val ok = addSource("ok")
         val broken = addSource("broken")
-        val throwing = ReleaseChecker { owner, repo ->
-            if (repo == "broken") throw IllegalStateException("boom") else checker.check(owner, repo)
+        val throwing = ReleaseChecker { owner, repo, _ ->
+            if (repo == "broken") throw IllegalStateException("boom") else checker.check(owner, repo, false)
         }
 
         assertTrue(refresh(throwing)())
@@ -190,7 +190,7 @@ class RefreshUseCaseTest {
         addSource("slow")
         val gate = CompletableDeferred<Unit>()
         val slowChecks = AtomicInteger()
-        val useCase = refresh { _, _ ->
+        val useCase = refresh { _, _, _ ->
             slowChecks.incrementAndGet()
             gate.await()
             success("v1")
@@ -211,7 +211,7 @@ class RefreshUseCaseTest {
     @Test
     fun `rate limit stops further calls and marks the remaining sources`() = runTest {
         val ids = (1..6).map { addSource("r$it") }
-        val limitedChecker = ReleaseChecker { owner, repo ->
+        val limitedChecker = ReleaseChecker { owner, repo, _ ->
             calls += "$owner/$repo"
             CheckResult.Failure(CheckError.RateLimited(resetAtMillis = 9_000))
         }
@@ -232,7 +232,7 @@ class RefreshUseCaseTest {
         val inFlight = AtomicInteger()
         val maxInFlight = AtomicInteger()
         val gate = CompletableDeferred<Unit>()
-        val useCase = refresh { _, _ ->
+        val useCase = refresh { _, _, _ ->
             maxInFlight.accumulateAndGet(inFlight.incrementAndGet(), ::maxOf)
             gate.await()
             inFlight.decrementAndGet()
@@ -254,7 +254,7 @@ class RefreshUseCaseTest {
         val fast = addSource("fast")
         val slow = addSource("slow")
         val slowGate = CompletableDeferred<Unit>()
-        val useCase = refresh { _, repo ->
+        val useCase = refresh { _, repo, _ ->
             if (repo == "slow") slowGate.await()
             success("v-$repo")
         }
@@ -273,7 +273,7 @@ class RefreshUseCaseTest {
     private suspend fun TestScope.refreshWhileEditing(result: CheckResult, edit: suspend (Long) -> Unit): Long {
         val id = addSource("app")
         val gate = CompletableDeferred<Unit>()
-        val useCase = refresh { _, _ ->
+        val useCase = refresh { _, _, _ ->
             gate.await()
             result
         }
@@ -314,5 +314,32 @@ class RefreshUseCaseTest {
 
         assertEquals("v9", db.panel(id)!!.latestTag)
         assertEquals(listOf("app.apk"), db.assetsOf(id).map { it.name })
+    }
+
+    @Test
+    fun `each source's pre-release setting reaches the checker`() = runTest {
+        addSource("stable")
+        val beta = addSource("beta")
+        db.updateSource(db.getById(beta)!!.copy(includePrereleases = true), repoChanged = false)
+        val seen = mutableMapOf<String, Boolean>()
+
+        refresh { _, repo, includePrereleases ->
+            synchronized(seen) { seen[repo] = includePrereleases }
+            success("v1")
+        }()
+
+        assertEquals(mapOf("stable" to false, "beta" to true), seen)
+    }
+
+    @Test
+    fun `only pre-releases failure is stored as such`() = runTest {
+        val id = addSource("beta")
+        results["o/beta"] = CheckResult.Failure(CheckError.OnlyPreReleases)
+
+        refresh()()
+
+        val panel = db.panel(id)!!
+        assertEquals(PanelErrorKind.ONLY_PRERELEASES, panel.errorKind)
+        assertNull(panel.latestTag)
     }
 }

@@ -65,8 +65,51 @@ class GitHubSourceTest {
     }
 
     @Test
-    fun `extra or missing path segments are rejected`() {
-        assertRejected("https://github.com/a/b/releases")
+    fun `releases page suffixes are accepted and dropped`() {
+        val parsed = parseGitHubSource("https://github.com/sassiestrhihno/boxshelf-beta/releases")
+        assertEquals("https://github.com/sassiestrhihno/boxshelf-beta", parsed?.url)
+        assertParses(
+            "https://github.com/sassiestrhihno/boxshelf-beta/releases/tag/v1.82.0-beta.8",
+            "sassiestrhihno",
+            "boxshelf-beta",
+        )
+        assertParses("https://github.com/hrydgard/ppsspp/releases/", "hrydgard", "ppsspp")
+        assertParses("https://github.com/hrydgard/ppsspp/releases/latest", "hrydgard", "ppsspp")
+        assertParses("https://github.com/hrydgard/ppsspp/releases/latest/", "hrydgard", "ppsspp")
+        assertParses("https://github.com/a/b/releases/tag/v1.0%2Bbuild", "a", "b")
+        assertParses("https://github.com/a/b/releases/tag/nested/tag/", "a", "b")
+    }
+
+    @Test
+    fun `tree suffix is accepted and dropped`() {
+        assertParses("https://github.com/hrydgard/ppsspp/tree/master", "hrydgard", "ppsspp")
+        assertParses("https://github.com/hrydgard/ppsspp/tree/feature/x/", "hrydgard", "ppsspp")
+    }
+
+    @Test
+    fun `other or incomplete suffixes are rejected`() {
+        assertRejected("https://github.com/a/b/issues")
+        assertRejected("https://github.com/a/b/releases/tag")
+        assertRejected("https://github.com/a/b/releases/tag/")
+        assertRejected("https://github.com/a/b/releases/download/v1/x.apk")
+        assertRejected("https://github.com/a/b/releases/latest/extra")
+        assertRejected("https://github.com/a/b/tree")
+        assertRejected("https://github.com/a/b/tree/")
+        assertRejected("https://github.com/a/b//releases")
+        assertRejected("https://github.com/a/b/releases//")
+        assertRejected("https://github.com/a/b/tree//x")
+        assertRejected("https://github.com/a/b.git/releases")
+        assertRejected("https://github.com/a/b/RELEASES")
+    }
+
+    @Test
+    fun `query and fragment are rejected after a suffix`() {
+        assertRejected("https://github.com/a/b/releases?page=2")
+        assertRejected("https://github.com/a/b/releases#latest")
+    }
+
+    @Test
+    fun `missing path segments are rejected`() {
         assertRejected("https://github.com/a")
         assertRejected("https://github.com/a/")
         assertRejected("https://github.com/")

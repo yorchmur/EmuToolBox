@@ -37,8 +37,18 @@ class SourceRepositoryTest {
     fun `invalid URL is rejected without saving`() = runTest {
         assertEquals(AddSourceResult.InvalidUrl, repository.add("X", "http://github.com/hrydgard/ppsspp"))
         assertEquals(AddSourceResult.InvalidUrl, repository.add("X", "https://gitlab.com/a/b"))
-        assertEquals(AddSourceResult.InvalidUrl, repository.add("X", "https://github.com/a/b/releases"))
+        assertEquals(AddSourceResult.InvalidUrl, repository.add("X", "https://github.com/a/b/issues"))
         assertTrue(db.getAll().isEmpty())
+    }
+
+    @Test
+    fun `releases page URL is saved as the repository URL`() = runTest {
+        val result = repository.add("BoxShelf", "https://github.com/sassiestrhihno/boxshelf-beta/releases")
+
+        assertTrue(result is AddSourceResult.Added)
+        val saved = db.getAll().single()
+        assertEquals("https://github.com/sassiestrhihno/boxshelf-beta", saved.url)
+        assertEquals("sassiestrhihno/boxshelf-beta", saved.repoKey)
     }
 
     @Test
@@ -115,6 +125,19 @@ class SourceRepositoryTest {
         assertEquals("HRYDGARD", saved.owner)
         assertEquals("PPSSPP", saved.repo)
         assertEquals("hrydgard/ppsspp", saved.repoKey)
+        assertEquals(before, db.panel(id))
+        assertEquals(1, db.assetsOf(id).size)
+    }
+
+    @Test
+    fun `suffix-only source change saves the bare URL and keeps release information`() = runTest {
+        val id = add("PPSSPP", "https://github.com/hrydgard/ppsspp")
+        check(id)
+        val before = db.panel(id)
+
+        assertEquals(UpdateSourceResult.Updated, repository.update(id, "PPSSPP", "https://github.com/hrydgard/ppsspp/releases"))
+
+        assertEquals("https://github.com/hrydgard/ppsspp", db.getById(id)!!.url)
         assertEquals(before, db.panel(id))
         assertEquals(1, db.assetsOf(id).size)
     }
@@ -233,5 +256,33 @@ class SourceRepositoryTest {
         }
         val repo = SourceRepository(racing, Clock.systemUTC())
         assertEquals(UpdateSourceResult.Duplicate, repo.update(id, "A", "https://github.com/a/b"))
+    }
+
+    @Test
+    fun `pre-release setting is saved on add and update`() = runTest {
+        val stable = add("PPSSPP", "https://github.com/hrydgard/ppsspp")
+        val beta = (repository.add("Beta", "https://github.com/a/beta", includePrereleases = true) as AddSourceResult.Added).id
+
+        assertEquals(false, db.getById(stable)!!.includePrereleases)
+        assertEquals(true, db.getById(beta)!!.includePrereleases)
+
+        repository.update(beta, "Beta", "https://github.com/a/beta", includePrereleases = false)
+        assertEquals(false, db.getById(beta)!!.includePrereleases)
+    }
+
+    @Test
+    fun `pre-release-only edit keeps release information`() = runTest {
+        val id = add("PPSSPP", "https://github.com/hrydgard/ppsspp")
+        check(id)
+        val before = db.panel(id)
+
+        assertEquals(
+            UpdateSourceResult.Updated,
+            repository.update(id, "PPSSPP", "https://github.com/hrydgard/ppsspp", includePrereleases = true),
+        )
+
+        assertTrue(db.getById(id)!!.includePrereleases)
+        assertEquals(before, db.panel(id))
+        assertEquals(1, db.assetsOf(id).size)
     }
 }

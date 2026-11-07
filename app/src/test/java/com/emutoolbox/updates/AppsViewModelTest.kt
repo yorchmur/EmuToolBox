@@ -1,6 +1,8 @@
 package com.emutoolbox.updates
 
 import androidx.lifecycle.SavedStateHandle
+import com.emutoolbox.data.db.PanelErrorKind
+import com.emutoolbox.domain.CheckError
 import com.emutoolbox.domain.CheckResult
 import com.emutoolbox.domain.Release
 import com.emutoolbox.domain.ReleaseChecker
@@ -25,7 +27,7 @@ class AppsViewModelTest {
 
     private val db = FakeDatabase()
     private val sources = SourceRepository(db, Clock.systemUTC())
-    private val refresh = RefreshUseCase(db, db, ReleaseChecker { _, _ -> CheckResult.Success(Release("v1", "https://r", emptyList())) }, Clock.systemUTC())
+    private val refresh = RefreshUseCase(db, db, ReleaseChecker { _, _, _ -> CheckResult.Success(Release("v1", "https://r", emptyList())) }, Clock.systemUTC())
 
     private fun TestScope.viewModel(handle: SavedStateHandle = SavedStateHandle()): AppsViewModel {
         val vm = AppsViewModel(db, refresh, handle)
@@ -91,6 +93,16 @@ class AppsViewModelTest {
 
         assertEquals(listOf("A", "B", "C"), vm.uiState.value.panels.map { it.name })
         assertNull(vm.uiState.value.selectedTag)
+    }
+
+    @Test
+    fun `only pre-releases failure is read back as such`() = runTest {
+        val id = add("Beta", "")
+        db.recordFailure(id, db.getById(id)!!.repoKey, PanelErrorKind.ONLY_PRERELEASES, null, null, 1)
+
+        val vm = viewModel()
+
+        assertEquals(CheckError.OnlyPreReleases, vm.uiState.value.panels.single().failure)
     }
 
     @Test

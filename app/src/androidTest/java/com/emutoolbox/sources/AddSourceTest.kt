@@ -1,8 +1,14 @@
 package com.emutoolbox.sources
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -12,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.espresso.Espresso
 import com.emutoolbox.MainActivity
@@ -212,5 +219,57 @@ class AddSourceTest {
         nameField.assertTextContains("PPSSPP")
         sourceField.assertTextContains("https://github.com/hrydgard/ppsspp")
         accept.assertIsEnabled()
+    }
+
+    private val prereleasesSwitch get() = composeRule.onNodeWithTag("prereleases_switch")
+
+    @Test
+    fun prereleasesSwitchIsOffBelowTagsAndAnnouncedAsASwitch() {
+        openAddScreen()
+
+        prereleasesSwitch.performScrollTo()
+            .assertIsOff()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+            .assertTextContains("Include pre-releases")
+            .assertTextContains("When on, Refresh also considers pre-releases, not only stable releases.")
+        val tags = tagsField.fetchSemanticsNode().boundsInRoot
+        val switch = prereleasesSwitch.fetchSemanticsNode().boundsInRoot
+        assertTrue("switch is below the tags field", switch.top >= tags.bottom)
+    }
+
+    @Test
+    fun prereleasesSwitchAloneDoesNotEnableAccept() {
+        openAddScreen()
+
+        prereleasesSwitch.performScrollTo().performClick().assertIsOn()
+
+        accept.assertIsNotEnabled()
+    }
+
+    @Test
+    fun addWithPrereleasesOnSavesIt() {
+        openAddScreen()
+        nameField.performTextInput("BoxShelf")
+        sourceField.performTextInput("https://github.com/sassiestrhihno/boxshelf-beta/releases")
+        prereleasesSwitch.performScrollTo().performClick()
+
+        accept.performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodes(hasText("Add a new source")).fetchSemanticsNodes().isEmpty()
+        }
+
+        val source = runBlocking { repository.observeSources().first().single() }
+        assertEquals("https://github.com/sassiestrhihno/boxshelf-beta", source.url)
+        assertTrue(source.includePrereleases)
+    }
+
+    @Test
+    fun prereleasesSwitchSurvivesRecreation() {
+        openAddScreen()
+        prereleasesSwitch.performScrollTo().performClick()
+
+        composeRule.activityRule.scenario.recreate()
+
+        prereleasesSwitch.performScrollTo().assertIsOn()
     }
 }

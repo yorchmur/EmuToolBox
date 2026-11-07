@@ -5,7 +5,10 @@ import com.emutoolbox.domain.CheckError
 sealed interface Classification {
     data object Ok : Classification
 
-    /** `404` on `releases/latest`: either the repository is missing or it has no releases. */
+    /**
+     * `404`. On `releases/latest`: the repository is missing, or has no stable release. On the release
+     * list: the repository is missing.
+     */
     data object NotFound : Classification
     data class Failed(val error: CheckError) : Classification
 }

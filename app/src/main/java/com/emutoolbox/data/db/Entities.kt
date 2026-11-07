@@ -20,10 +20,12 @@ data class SourceEntity(
     val createdAt: Long,
     /** Normalised tags joined with `,` (see `encodeTags`); empty when the source has none. */
     @ColumnInfo(defaultValue = "") val tags: String = "",
+    /** When true, Refresh takes the newest release even if it is a pre-release; drafts never count. */
+    @ColumnInfo(defaultValue = "0") val includePrereleases: Boolean = false,
 )
 
-/** Error kinds stored in [PanelEntity.errorKind]. */
-enum class PanelErrorKind { NO_NETWORK, NOT_FOUND, NO_RELEASES, RATE_LIMITED, UNKNOWN }
+/** Error kinds stored in [PanelEntity.errorKind] by name; append only. */
+enum class PanelErrorKind { NO_NETWORK, NOT_FOUND, NO_RELEASES, RATE_LIMITED, UNKNOWN, ONLY_PRERELEASES }
 
 /** Exists once a refresh has run for its source; removed with the source. */
 @Entity(

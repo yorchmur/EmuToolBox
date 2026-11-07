@@ -40,7 +40,7 @@ object InMemoryDatabaseModule {
 @TestInstallIn(components = [SingletonComponent::class], replaces = [ServicesModule::class])
 object FakeServicesModule {
     @Provides
-    fun releaseChecker(): ReleaseChecker = ReleaseChecker { owner, repo ->
+    fun releaseChecker(): ReleaseChecker = ReleaseChecker { owner, repo, _ ->
         CheckResult.Success(Release("v1", "https://github.com/$owner/$repo/releases/tag/v1", emptyList()))
     }
 

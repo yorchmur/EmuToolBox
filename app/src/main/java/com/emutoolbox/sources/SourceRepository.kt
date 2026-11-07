@@ -39,7 +39,12 @@ class SourceRepository @Inject constructor(
     fun observeSources(): Flow<List<SourceEntity>> = dao.observeAll()
 
     /** [tags] is the raw comma-separated input; it is saved normalised. */
-    suspend fun add(name: String, source: String, tags: String = ""): AddSourceResult {
+    suspend fun add(
+        name: String,
+        source: String,
+        tags: String = "",
+        includePrereleases: Boolean = false,
+    ): AddSourceResult {
         val trimmedName = name.trim()
         if (trimmedName.isEmpty() || source.isBlank()) return AddSourceResult.BlankInput
         val repo = parseGitHubSource(source) ?: return AddSourceResult.InvalidUrl
@@ -54,6 +59,7 @@ class SourceRepository @Inject constructor(
             repoKey = repo.repoKey,
             createdAt = clock.millis(),
             tags = encodeTags(tagList),
+            includePrereleases = includePrereleases,
         )
         return try {
             AddSourceResult.Added(dao.insert(entity))
@@ -67,9 +73,16 @@ class SourceRepository @Inject constructor(
 
     /**
      * Saves an edit with the same rules as [add]; the source is not its own duplicate. Pointing it at
-     * another repository clears the release information stored for the old one; a tags change does not.
+     * another repository clears the release information stored for the old one; a tags or
+     * pre-release change does not.
      */
-    suspend fun update(id: Long, name: String, source: String, tags: String = ""): UpdateSourceResult {
+    suspend fun update(
+        id: Long,
+        name: String,
+        source: String,
+        tags: String = "",
+        includePrereleases: Boolean = false,
+    ): UpdateSourceResult {
         val trimmedName = name.trim()
         if (trimmedName.isEmpty() || source.isBlank()) return UpdateSourceResult.BlankInput
         val repo = parseGitHubSource(source) ?: return UpdateSourceResult.InvalidUrl
@@ -85,6 +98,7 @@ class SourceRepository @Inject constructor(
             url = repo.url,
             repoKey = repo.repoKey,
             tags = encodeTags(tagList),
+            includePrereleases = includePrereleases,
         )
         return try {
             if (dao.updateSource(entity, repoChanged)) UpdateSourceResult.Updated else UpdateSourceResult.NotFound

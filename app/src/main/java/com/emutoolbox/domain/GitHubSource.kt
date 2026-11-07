@@ -15,9 +15,11 @@ fun repoKeyOf(owner: String, repo: String): String = "$owner/$repo".lowercase(Lo
 private val SEGMENT = Regex("[A-Za-z0-9._-]+")
 
 /**
- * Parses `https://github.com/<owner>/<repo>` with an optional trailing `/` or `.git`.
- * Returns null for anything else: other schemes or hosts, ports, user-info, queries,
- * fragments, extra or empty path segments, encoded characters, `.` and `..`.
+ * Parses `https://github.com/<owner>/<repo>`, optionally followed by a trailing `/`, by `.git`, or by one
+ * of the GitHub page suffixes `/releases`, `/releases/latest`, `/releases/tag/<tag>` or `/tree/<ref>`.
+ * Everything after `<repo>` is dropped. Returns null for anything else: other schemes or hosts, ports,
+ * user-info, queries, fragments, other or empty path segments, encoded characters in owner or repo,
+ * `.` and `..`, and `.git` combined with a suffix.
  */
 fun parseGitHubSource(input: String): GitHubRepo? {
     val uri = try {
@@ -31,12 +33,28 @@ fun parseGitHubSource(input: String): GitHubRepo? {
 
     val path = uri.rawPath?.removeSuffix("/") ?: return null
     val segments = path.split('/')
-    if (segments.size != 3 || segments[0].isNotEmpty()) return null
+    if (segments.size < 3 || segments[0].isNotEmpty()) return null
 
     val owner = segments[1]
-    val repo = segments[2].let { if (it.endsWith(".git", ignoreCase = true)) it.dropLast(4) else it }
+    val rawRepo = segments[2]
+    val suffix = segments.drop(3)
+    val hasGitEnding = rawRepo.endsWith(".git", ignoreCase = true)
+    if (suffix.isNotEmpty() && (hasGitEnding || !isPageSuffix(suffix))) return null
+    val repo = if (hasGitEnding) rawRepo.dropLast(4) else rawRepo
     if (!isValidSegment(owner) || !isValidSegment(repo)) return null
     return GitHubRepo(owner, repo)
+}
+
+/** The allow-listed GitHub page paths that may follow `<owner>/<repo>`; their own segments are discarded. */
+private fun isPageSuffix(suffix: List<String>): Boolean {
+    if (suffix.any { it.isEmpty() }) return false
+    return when (suffix[0]) {
+        "releases" -> suffix.size == 1 ||
+            (suffix.size == 2 && suffix[1] == "latest") ||
+            (suffix.size >= 3 && suffix[1] == "tag")
+        "tree" -> suffix.size >= 2
+        else -> false
+    }
 }
 
 private fun isValidSegment(segment: String): Boolean =

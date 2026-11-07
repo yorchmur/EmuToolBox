@@ -34,6 +34,8 @@
     <string name="add_source_tags">Tags</string>
     <string name="add_source_tags_hint">Separate tags with commas. The tag \"Drivers\" allows ZIP downloads.</string>
     <string name="add_source_error_tags">Use at most 20 tags of up to 30 characters each</string>
+    <string name="add_source_prereleases">Include pre-releases</string>
+    <string name="add_source_prereleases_hint">When on, Refresh also considers pre-releases, not only stable releases.</string>
 
     <!-- Edit source -->
     <string name="edit_source_title">Edit source</string>
@@ -64,6 +66,7 @@
     <string name="reason_no_network">no network</string>
     <string name="reason_not_found">repository not found</string>
     <string name="reason_no_releases">no releases</string>
+    <string name="reason_only_prereleases">only pre-releases (turn on Include pre-releases in Settings)</string>
     <string name="reason_rate_limited">GitHub limit reached</string>
     <string name="reason_rate_limited_until">GitHub limit reached, try again after %1$s</string>
     <string name="reason_unknown">unexpected error</string>
