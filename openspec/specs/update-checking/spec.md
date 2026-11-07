@@ -44,11 +44,27 @@ Tapping "Refresh" SHALL make the set of panels match the Settings source list: a
 - **THEN** its panel is gone, and tapping "Refresh" does not bring it back
 
 ### Requirement: Refresh checks the latest release
-On Refresh, the app SHALL look up each source's latest published GitHub release (excluding drafts and pre-releases) and record its tag as that panel's new version.
+On Refresh, the app SHALL look up each source's latest GitHub release and record its tag as that panel's new version. Drafts SHALL always be excluded. For a source with "Include pre-releases" off, the latest release SHALL be the newest stable release, excluding pre-releases. For a source with it on, the latest release SHALL be the newest release, whether stable or pre-release, in GitHub's release order.
 
 #### Scenario: Latest release found
 - **WHEN** the repository's latest release has tag "v1.19"
 - **THEN** after Refresh the panel's new version is "v1.19"
+
+#### Scenario: Newer pre-release, switch off
+- **WHEN** a repository's newest release is pre-release "v2.0-beta.1", the newest stable release is "v1.9", and the source has "Include pre-releases" off
+- **THEN** after Refresh the panel's new version is "v1.9"
+
+#### Scenario: Newer pre-release, switch on
+- **WHEN** a repository's newest release is pre-release "v2.0-beta.1", the newest stable release is "v1.9", and the source has "Include pre-releases" on
+- **THEN** after Refresh the panel's new version is "v2.0-beta.1" and its APK and ZIP assets are those of "v2.0-beta.1"
+
+#### Scenario: Only pre-releases, switch on
+- **WHEN** every release of "https://github.com/sassiestrhihno/boxshelf-beta" is a pre-release, the newest is "v1.82.0-beta.8", and the source has "Include pre-releases" on
+- **THEN** after Refresh the panel's new version is "v1.82.0-beta.8" and its APK can be downloaded from Details
+
+#### Scenario: Switch turned off again
+- **WHEN** a source showing new version "v2.0-beta.1" has "Include pre-releases" turned off and the user taps "Refresh"
+- **THEN** the panel's new version becomes the newest stable release
 
 ### Requirement: Update detection
 A panel SHALL be marked "update available" when its new version differs from its previous version, comparing tags as exact text. A source never downloaded through EmuToolBox has no previous version and SHALL count as having an update when it has a release.
@@ -95,7 +111,7 @@ While a refresh is running, the app SHALL show progress and SHALL ignore further
 - **THEN** only one refresh runs
 
 ### Requirement: Per-source failures are isolated
-If checking one source fails, only that panel SHALL show the "check failed" sign with a short reason, and it SHALL keep its last known new version. Other sources SHALL still be checked and updated. Reasons SHALL distinguish at least: no network, repository not found, no releases, and GitHub rate limit reached.
+If checking one source fails, only that panel SHALL show the "check failed" sign with a short reason, and it SHALL keep its last known new version. Other sources SHALL still be checked and updated. Reasons SHALL distinguish at least: no network, repository not found, no releases, only pre-releases, and GitHub rate limit reached.
 
 #### Scenario: One repository missing
 - **WHEN** one source's repository no longer exists and the others are reachable
@@ -108,6 +124,14 @@ If checking one source fails, only that panel SHALL show the "check failed" sign
 #### Scenario: Offline
 - **WHEN** the device has no network and the user taps "Refresh"
 - **THEN** every panel keeps its previous content and shows a "no network" reason
+
+#### Scenario: Repository without releases
+- **WHEN** a source's repository exists but has no releases at all
+- **THEN** its panel shows "check failed" with a "no releases" reason, whether "Include pre-releases" is on or off
+
+#### Scenario: Only pre-releases, switch off
+- **WHEN** every release of a source's repository is a pre-release and the source has "Include pre-releases" off
+- **THEN** its panel shows "check failed" with a reason saying only pre-releases are available and they can be included in the source's settings
 
 ### Requirement: Results persist between launches
 Panels and their last known versions, signs and failure reasons SHALL be shown as they were after the last refresh when the app is reopened, before any new refresh.
