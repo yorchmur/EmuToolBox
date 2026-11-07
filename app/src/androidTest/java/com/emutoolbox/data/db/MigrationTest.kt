@@ -64,6 +64,10 @@ class MigrationTest {
         db.close()
     }
 
+    /**
+     * Three sources: one with tags and an update, one whose download completed (previous = latest),
+     * and one mid-download. Creation order differs from id order, so the list order is checked too.
+     */
     @Test
     fun migrate2To3KeepsSourcesAndReleaseInformation() {
         helper.createDatabase(name, 2).apply {
@@ -72,13 +76,21 @@ class MigrationTest {
                     "(1, 'PPSSPP', 'hrydgard', 'ppsspp', 'https://github.com/hrydgard/ppsspp', 'hrydgard/ppsspp', 10, " +
                     "'Sony,PSP'), " +
                     "(2, 'Dolphin', 'dolphin-emu', 'dolphin', 'https://github.com/dolphin-emu/dolphin', " +
-                    "'dolphin-emu/dolphin', 20, '')",
+                    "'dolphin-emu/dolphin', 30, ''), " +
+                    "(3, 'RetroArch', 'libretro', 'RetroArch', 'https://github.com/libretro/RetroArch', " +
+                    "'libretro/retroarch', 20, 'Drivers')",
             )
             execSQL(
-                "INSERT INTO panel (sourceId, latestTag, releaseUrl, previousTag, checkedAt, errorKind) " +
-                    "VALUES (1, 'v1.19', 'https://r', 'v1.18', 5, 'NO_NETWORK')",
+                "INSERT INTO panel (sourceId, latestTag, releaseUrl, previousTag, checkedAt, errorKind, " +
+                    "rateLimitResetAt, pendingDownloadId, pendingTag) VALUES " +
+                    "(1, 'v1.19', 'https://r1', 'v1.18', 5, 'NO_NETWORK', NULL, NULL, NULL), " +
+                    "(2, '2509', 'https://r2', '2509', 6, NULL, NULL, NULL, NULL), " +
+                    "(3, 'v1.21', 'https://r3', 'v1.20', 7, 'RATE_LIMITED', 9000, 42, 'v1.21')",
             )
-            execSQL("INSERT INTO release_asset (id, sourceId, name, downloadUrl) VALUES (1, 1, 'a.apk', 'https://a')")
+            execSQL(
+                "INSERT INTO release_asset (id, sourceId, name, downloadUrl) VALUES " +
+                    "(1, 1, 'a.apk', 'https://a'), (2, 2, 'd.apk', 'https://d'), (3, 3, 'r.zip', 'https://z')",
+            )
             close()
         }
 
@@ -91,24 +103,31 @@ class MigrationTest {
             assertEquals(
                 listOf(
                     listOf("1", "PPSSPP", "Sony,PSP", "0"),
+                    listOf("3", "RetroArch", "Drivers", "0"),
                     listOf("2", "Dolphin", "", "0"),
                 ),
                 rows,
             )
         }
-        db.query("SELECT sourceId, latestTag, previousTag, errorKind FROM panel").use { c ->
-            assertEquals(1, c.count)
-            c.moveToFirst()
-            assertEquals(1L, c.getLong(0))
-            assertEquals("v1.19", c.getString(1))
-            assertEquals("v1.18", c.getString(2))
-            assertEquals("NO_NETWORK", c.getString(3))
+        db.query(
+            "SELECT sourceId, latestTag, releaseUrl, previousTag, checkedAt, errorKind, rateLimitResetAt, " +
+                "pendingDownloadId, pendingTag FROM panel ORDER BY sourceId",
+        ).use { c ->
+            val rows = buildList {
+                while (c.moveToNext()) add((0 until c.columnCount).map { if (c.isNull(it)) null else c.getString(it) })
+            }
+            assertEquals(
+                listOf(
+                    listOf("1", "v1.19", "https://r1", "v1.18", "5", "NO_NETWORK", null, null, null),
+                    listOf("2", "2509", "https://r2", "2509", "6", null, null, null, null),
+                    listOf("3", "v1.21", "https://r3", "v1.20", "7", "RATE_LIMITED", "9000", "42", "v1.21"),
+                ),
+                rows,
+            )
         }
-        db.query("SELECT sourceId, name FROM release_asset").use { c ->
-            assertEquals(1, c.count)
-            c.moveToFirst()
-            assertEquals(1L, c.getLong(0))
-            assertEquals("a.apk", c.getString(1))
+        db.query("SELECT sourceId, name FROM release_asset ORDER BY id").use { c ->
+            val rows = buildList { while (c.moveToNext()) add(c.getLong(0) to c.getString(1)) }
+            assertEquals(listOf(1L to "a.apk", 2L to "d.apk", 3L to "r.zip"), rows)
         }
         db.close()
     }
