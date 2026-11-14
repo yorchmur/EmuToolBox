@@ -57,12 +57,19 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val sources by viewModel.sources.collectAsStateWithLifecycle()
+    val account by viewModel.account.collectAsStateWithLifecycle()
+    val signIn by viewModel.signIn.collectAsStateWithLifecycle()
     SettingsContent(
         sources = sources,
         onOpenDrawer = onOpenDrawer,
         onAdd = onAdd,
         onEdit = onEdit,
         onDelete = viewModel::delete,
+        account = account,
+        signIn = signIn,
+        onSignIn = viewModel::startSignIn,
+        onSignOut = viewModel::signOut,
+        onCloseSignIn = viewModel::closeSignIn,
     )
 }
 
@@ -74,6 +81,11 @@ fun SettingsContent(
     onAdd: () -> Unit,
     onEdit: (Long) -> Unit,
     onDelete: (Long) -> Unit,
+    account: AccountUiState = AccountUiState(signInAvailable = false),
+    signIn: SignInUiState = SignInUiState.Idle,
+    onSignIn: () -> Unit = {},
+    onSignOut: () -> Unit = {},
+    onCloseSignIn: () -> Unit = {},
 ) {
     var pendingDeleteId by rememberSaveable { mutableStateOf<Long?>(null) }
 
@@ -95,6 +107,13 @@ fun SettingsContent(
                 .padding(padding)
                 .padding(horizontal = 16.dp),
         ) {
+            GitHubAccountSection(
+                account = account,
+                onSignIn = onSignIn,
+                onSignOut = onSignOut,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+            HorizontalDivider(Modifier.padding(bottom = 8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 PrimaryActionButton(onClick = onAdd, contentPadding = ButtonDefaults.ButtonWithIconContentPadding) {
                     Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
@@ -138,6 +157,8 @@ fun SettingsContent(
             }
         }
     }
+
+    GitHubSignInDialog(state = signIn, onRetry = onSignIn, onClose = onCloseSignIn)
 
     val pending = pendingDeleteId?.let { id -> sources?.firstOrNull { it.id == id } }
     if (pending != null) {

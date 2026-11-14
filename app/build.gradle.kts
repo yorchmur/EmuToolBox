@@ -14,11 +14,12 @@ plugins {
  * Release signing comes from the gitignored local.properties (`release.*` keys) or, failing that, from
  * the `RELEASE_*` environment variables. Without either, release builds are left unsigned.
  */
+val localProperties = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(::load)
+}
+
 val releaseSigning: Map<String, String>? = run {
-    val local = Properties().apply {
-        rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(::load)
-    }
-    fun value(key: String, env: String) = local.getProperty("release.$key") ?: System.getenv(env)
+    fun value(key: String, env: String) = localProperties.getProperty("release.$key") ?: System.getenv(env)
     val values = mapOf(
         "storeFile" to value("storeFile", "RELEASE_STORE_FILE"),
         "storePassword" to value("storePassword", "RELEASE_STORE_PASSWORD"),
@@ -26,6 +27,22 @@ val releaseSigning: Map<String, String>? = run {
         "keyPassword" to value("keyPassword", "RELEASE_KEY_PASSWORD"),
     )
     if (values.values.all { !it.isNullOrBlank() }) values.mapValues { it.value!! } else null
+}
+
+/**
+ * Client ID of the GitHub OAuth App used for device-flow sign-in (public, not a secret). Read from
+ * local.properties, the `GITHUB_CLIENT_ID` environment variable or gradle.properties, in that order.
+ * Blank disables sign-in.
+ */
+val githubClientId: String = run {
+    val value = (
+        localProperties.getProperty("github.clientId")
+            ?: System.getenv("GITHUB_CLIENT_ID")
+            ?: providers.gradleProperty("github.clientId").orNull
+            ?: ""
+        ).trim()
+    require(value.matches(Regex("[A-Za-z0-9._-]*"))) { "github.clientId may contain only letters, digits, '.', '_' and '-'" }
+    value
 }
 
 android {
@@ -36,10 +53,12 @@ android {
         applicationId = "com.emutoolbox"
         minSdk = 29
         targetSdk = 37
-        versionCode = 20
-        versionName = "0.1.1"
+        versionCode = 21
+        versionName = "0.1.2"
 
         testInstrumentationRunner = "com.emutoolbox.HiltTestRunner"
+
+        buildConfigField("String", "GITHUB_CLIENT_ID", "\"$githubClientId\"")
     }
 
     signingConfigs {

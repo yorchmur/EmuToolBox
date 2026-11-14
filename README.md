@@ -46,8 +46,19 @@ each source's latest GitHub release (drafts are never counted) and marks the pan
 The counter shows how many visible panels have an update; tap it to show only those. The tag filter
 narrows the list to sources with a given tag. Results are kept between launches.
 
-EmuToolBox calls the GitHub API without signing in, so GitHub's limit for anonymous requests
-(60 an hour) applies.
+Answers from GitHub are cached on the device, so refreshing again within a minute doesn't use up
+requests.
+
+### GitHub sign-in (optional)
+
+Without signing in, GitHub allows 60 requests an hour per IP address, shared with every device on the
+same network. Each Refresh uses one request per source, so with many sources you can hit the limit.
+
+To raise it to 5,000 an hour, tap **Sign in** under **GitHub account** in Settings. The app shows a
+short code; tap **Copy code and open GitHub**, paste the code on GitHub and approve. The app never sees
+your password, and the token it gets has no permissions beyond reading public data. It is stored
+encrypted on the device. **Sign out** forgets it. To revoke access completely, remove EmuToolBox at
+[github.com/settings/applications](https://github.com/settings/applications).
 
 ### Release details and downloads
 
@@ -97,6 +108,23 @@ kotlinx.serialization. Source layout under `app/src/main/java/com/emutoolbox/`:
 | `domain` | GitHub URL parsing, tags, APK selection, update rules |
 | `data` | Room database and the GitHub API client |
 | `ui/theme` | Game Boy palette and component styles |
+
+### GitHub sign-in client ID
+
+Sign-in uses GitHub's OAuth device flow, which needs the client ID of a GitHub OAuth App (the client ID
+is public; no client secret is used). To set one up:
+
+1. On GitHub, go to **Settings → Developer settings → OAuth Apps → New OAuth App**. Any homepage and
+   callback URL will do (the device flow doesn't use the callback).
+2. Tick **Enable Device Flow** and save.
+3. Put the client ID in `local.properties`, the `GITHUB_CLIENT_ID` environment variable or
+   `gradle.properties`:
+
+   ```properties
+   github.clientId=Ov23li...
+   ```
+
+Builds without a client ID still work; Settings then says sign-in is not set up.
 
 ### Release signing
 

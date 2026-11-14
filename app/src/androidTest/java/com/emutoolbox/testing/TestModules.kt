@@ -2,12 +2,15 @@ package com.emutoolbox.testing
 
 import android.content.Context
 import androidx.room.Room
+import com.emutoolbox.data.account.StoredCredentials
+import com.emutoolbox.data.account.TokenStore
 import com.emutoolbox.data.db.AppDatabase
 import com.emutoolbox.data.db.PanelDao
 import com.emutoolbox.data.db.SourceDao
 import com.emutoolbox.details.DownloadStatus
 import com.emutoolbox.details.DownloadStatusSource
 import com.emutoolbox.details.Downloader
+import com.emutoolbox.di.AccountModule
 import com.emutoolbox.di.DatabaseModule
 import com.emutoolbox.di.ServicesModule
 import com.emutoolbox.domain.CheckResult
@@ -52,4 +55,21 @@ object FakeServicesModule {
 
     @Provides
     fun downloadStatusSource(): DownloadStatusSource = DownloadStatusSource { DownloadStatus.IN_PROGRESS }
+}
+
+/** Starts signed out and keeps the token in memory, so tests never touch the Keystore or a real sign-in. */
+@Module
+@TestInstallIn(components = [SingletonComponent::class], replaces = [AccountModule::class])
+object InMemoryAccountModule {
+    @Provides
+    @Singleton
+    fun tokenStore(): TokenStore = object : TokenStore {
+        private var stored: StoredCredentials? = null
+        override fun load() = stored
+        override fun save(credentials: StoredCredentials): Boolean {
+            stored = credentials
+            return true
+        }
+        override fun clear() { stored = null }
+    }
 }

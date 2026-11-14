@@ -14,3 +14,4 @@
 -keep,allowobfuscation interface com.emutoolbox.data.network.GitHubApi
 -keep,allowobfuscation,allowshrinking class retrofit2.Response
 -keep,allowobfuscation,allowshrinking class kotlin.coroutines.Continuation
+-keep,allowobfuscation interface com.emutoolbox.data.network.GitHubDeviceFlowApi

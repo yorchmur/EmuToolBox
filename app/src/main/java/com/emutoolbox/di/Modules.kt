@@ -4,10 +4,14 @@ import android.content.Context
 import android.os.Build
 import androidx.room.Room
 import com.emutoolbox.BuildConfig
+import com.emutoolbox.data.account.GitHubCredentials
+import com.emutoolbox.data.account.KeystoreTokenStore
+import com.emutoolbox.data.account.TokenStore
 import com.emutoolbox.data.db.AppDatabase
 import com.emutoolbox.data.db.PanelDao
 import com.emutoolbox.data.db.SourceDao
 import com.emutoolbox.data.network.GitHubApi
+import com.emutoolbox.data.network.GitHubDeviceFlowApi
 import com.emutoolbox.data.network.GitHubReleaseChecker
 import com.emutoolbox.details.DownloadStatusSource
 import com.emutoolbox.details.Downloader
@@ -21,6 +25,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import okhttp3.Cache
+import java.io.File
 import java.time.Clock
 import javax.inject.Qualifier
 import javax.inject.Singleton
@@ -48,13 +54,41 @@ object DatabaseModule {
     fun panelDao(db: AppDatabase): PanelDao = db.panelDao()
 }
 
+/** The GitHub OAuth App client ID for device-flow sign-in; blank when the build has none. */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class GitHubClientId
+
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
+    private const val USER_AGENT = "EmuToolBox/${BuildConfig.VERSION_NAME}"
+    private const val CACHE_DIR = "github-http"
+    private const val CACHE_BYTES = 10L * 1024 * 1024
+
     @Provides
     @Singleton
-    fun gitHubApi(): GitHubApi =
-        GitHubApi.create(GitHubApi.BASE_URL, GitHubApi.okHttpClient("EmuToolBox/${BuildConfig.VERSION_NAME}"))
+    fun gitHubApi(@ApplicationContext context: Context, credentials: GitHubCredentials): GitHubApi {
+        val cache = Cache(File(context.cacheDir, CACHE_DIR), CACHE_BYTES)
+        return GitHubApi.create(GitHubApi.BASE_URL, GitHubApi.okHttpClient(USER_AGENT, cache, credentials))
+    }
+
+    @Provides
+    @Singleton
+    fun gitHubDeviceFlowApi(): GitHubDeviceFlowApi =
+        GitHubDeviceFlowApi.create(GitHubDeviceFlowApi.BASE_URL, GitHubDeviceFlowApi.okHttpClient(USER_AGENT))
+
+    @Provides
+    @GitHubClientId
+    fun gitHubClientId(): String = BuildConfig.GITHUB_CLIENT_ID
+}
+
+/** Where the GitHub token is kept; replaced with an in-memory store in instrumented tests. */
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class AccountModule {
+    @Binds
+    abstract fun tokenStore(impl: KeystoreTokenStore): TokenStore
 }
 
 @Module
