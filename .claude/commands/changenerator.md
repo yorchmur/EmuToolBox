@@ -23,7 +23,7 @@ number prefix (`2`), or a fragment of the name. No argument means ask.
    - Read `openspec/config.yaml` for project context and conventions.
    - `ls openspec/specs/` and read the specs the idea plausibly touches.
    - `ls openspec/changes/` — if a pending change already covers this, say so and ask whether
-     to extend that change (`/opsx:update`) instead of creating a new one.
+     to extend that change (`/openspec-update-change`) instead of creating a new one.
    - Read the code the idea lands in (`poc/src/**`, `poc/public/index.html`) far enough to know
      what actually has to change. Trace the real flow; do not guess from filenames.
 
