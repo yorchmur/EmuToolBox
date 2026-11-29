@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Nothing is backed up or transferred: the source list stays on the device. -->
+<!-- Automatic backup and device transfer stay off: nothing is backed up or transferred. The source list
+     leaves the device only when the user exports it to a file they choose (Settings > Export sources). -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" />

@@ -17,6 +17,8 @@ import com.emutoolbox.details.DownloadStatusSource
 import com.emutoolbox.details.Downloader
 import com.emutoolbox.details.SystemDownloadService
 import com.emutoolbox.domain.ReleaseChecker
+import com.emutoolbox.sources.ContentResolverDocuments
+import com.emutoolbox.sources.SourcesDocuments
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -118,4 +120,12 @@ abstract class ServicesModule {
 
     @Binds
     abstract fun downloadStatusSource(impl: SystemDownloadService): DownloadStatusSource
+}
+
+/** Access to the documents the user picks for export and import; replaced with a fake in instrumented tests. */
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class DocumentsModule {
+    @Binds
+    abstract fun sourcesDocuments(impl: ContentResolverDocuments): SourcesDocuments
 }

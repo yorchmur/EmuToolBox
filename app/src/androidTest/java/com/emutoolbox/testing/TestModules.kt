@@ -12,10 +12,13 @@ import com.emutoolbox.details.DownloadStatusSource
 import com.emutoolbox.details.Downloader
 import com.emutoolbox.di.AccountModule
 import com.emutoolbox.di.DatabaseModule
+import com.emutoolbox.di.DocumentsModule
 import com.emutoolbox.di.ServicesModule
 import com.emutoolbox.domain.CheckResult
 import com.emutoolbox.domain.Release
 import com.emutoolbox.domain.ReleaseChecker
+import com.emutoolbox.sources.DocumentRead
+import com.emutoolbox.sources.SourcesDocuments
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -55,6 +58,24 @@ object FakeServicesModule {
 
     @Provides
     fun downloadStatusSource(): DownloadStatusSource = DownloadStatusSource { DownloadStatus.IN_PROGRESS }
+}
+
+/** Documents live in memory, so tests never open the system pickers' files. Unknown URIs are unreadable. */
+@Module
+@TestInstallIn(components = [SingletonComponent::class], replaces = [DocumentsModule::class])
+object InMemoryDocumentsModule {
+    @Provides
+    @Singleton
+    fun sourcesDocuments(): SourcesDocuments = object : SourcesDocuments {
+        private val documents = mutableMapOf<String, String>()
+        override suspend fun write(uri: String, text: String) {
+            documents[uri] = text
+        }
+        override suspend fun read(uri: String, maxBytes: Int): DocumentRead {
+            val text = documents[uri] ?: return DocumentRead.Unreadable
+            return if (text.toByteArray().size > maxBytes) DocumentRead.TooLarge else DocumentRead.Content(text)
+        }
+    }
 }
 
 /** Starts signed out and keeps the token in memory, so tests never touch the Keystore or a real sign-in. */

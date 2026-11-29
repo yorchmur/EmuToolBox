@@ -32,6 +32,51 @@ Open the drawer and choose **Settings**, then **Add**. Each source has:
 Sources are listed by name and can be edited or deleted from the same screen. Changing a source to a
 different repository clears its stored release information.
 
+### Export and import sources
+
+The app keeps no automatic backup, so to move your sources to a new phone or a fresh install, use the
+**⋮** (More options) menu at the top of Settings:
+
+- **Export sources** saves every source to a JSON file wherever you choose (Downloads, a cloud drive, an
+  SD card), suggested as `emutoolbox-sources-YYYY-MM-DD.json`. It is disabled while the list is empty.
+- **Import sources** reads such a file and adds its sources to the list. A source whose repository is
+  already saved, or that appears twice in the file, is skipped and the saved one is left as it is. An
+  entry that breaks the Add rules (blank name, a URL that isn't an https GitHub repository, too many or
+  too long tags, a missing or wrongly typed field) is skipped too. A message then says how many were
+  added, already in the list and invalid. Like sources added by hand, imported sources get their panel on
+  the Apps screen at the next Refresh.
+
+A file that isn't JSON, isn't an EmuToolBox sources file, comes from a newer version of the app, is over
+1 MiB or holds more than 1000 sources is rejected as a whole, and nothing is imported.
+
+The file holds only each source's settings. It never contains release information (latest or previous
+version, downloads) or anything from your GitHub account, such as the token or your login:
+
+```json
+{
+  "format": "emutoolbox-sources",
+  "version": 1,
+  "exportedAt": "2026-11-29T10:15:30.123Z",
+  "sources": [
+    {
+      "name": "Azahar",
+      "source": "https://github.com/azahar-emu/azahar",
+      "tags": [],
+      "includePrereleases": false
+    },
+    {
+      "name": "PPSSPP",
+      "source": "https://github.com/hrydgard/ppsspp",
+      "tags": ["Sony", "PSP"],
+      "includePrereleases": true
+    }
+  ]
+}
+```
+
+`format` and `version` identify the file, `exportedAt` is when it was written, and `sources` lists the
+sources in Settings order. Other keys are ignored on import.
+
 ### Check for updates (Apps)
 
 The Apps screen opens at launch and shows one panel per source, sorted by name. **Refresh** looks up

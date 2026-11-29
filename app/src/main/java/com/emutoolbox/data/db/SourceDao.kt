@@ -25,6 +25,14 @@ interface SourceDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(source: SourceEntity): Long
 
+    /**
+     * Saves a batch in one transaction: all of it or none of it. Throws `SQLiteConstraintException`,
+     * with nothing saved, when any [SourceEntity.repoKey] is already saved or repeats in [sources].
+     */
+    @Transaction
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(sources: List<SourceEntity>)
+
     @Query("DELETE FROM source WHERE id = :id")
     suspend fun deleteById(id: Long)
 

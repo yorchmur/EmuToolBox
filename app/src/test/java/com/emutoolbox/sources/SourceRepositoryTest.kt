@@ -5,10 +5,20 @@ import com.emutoolbox.data.db.PanelEntity
 import com.emutoolbox.data.db.ReleaseAssetEntity
 import com.emutoolbox.data.db.SourceDao
 import com.emutoolbox.data.db.SourceEntity
+import com.emutoolbox.domain.RawEntry
+import com.emutoolbox.domain.SourcesFileParse
+import com.emutoolbox.domain.parseSourcesFile
 import com.emutoolbox.testing.FakeDatabase
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Clock
@@ -295,5 +305,162 @@ class SourceRepositoryTest {
         assertTrue(db.getById(id)!!.includePrereleases)
         assertEquals(before, db.panel(id))
         assertEquals(1, db.assetsOf(id).size)
+    }
+
+    // Export and import
+
+    private fun valid(name: String, source: String, tags: List<String> = emptyList(), pre: Boolean = false) =
+        RawEntry.Valid(name, source, tags, pre)
+
+    @Test
+    fun `export holds only the four fields per entry, in list order, and no release information`() = runTest {
+        val id = (repository.add("PPSSPP", "https://github.com/hrydgard/ppsspp", "Sony, PSP", includePrereleases = true) as AddSourceResult.Added).id
+        repository.add("Azahar", "https://github.com/azahar-emu/azahar")
+        repository.add("Dolphin", "https://github.com/dolphin-emu/dolphin")
+        check(id)
+        db.completePendingDownload(id, 7)
+        assertEquals("v1.19", db.panel(id)!!.previousTag)
+
+        val export = repository.exportText()
+
+        assertEquals(3, export.count)
+        val root = Json.parseToJsonElement(export.text).jsonObject
+        assertEquals("1970-01-01T00:00:01Z", root.getValue("exportedAt").jsonPrimitive.content)
+        val entries = root.getValue("sources").jsonArray.map { it.jsonObject }
+        assertEquals(listOf("Azahar", "Dolphin", "PPSSPP"), entries.map { it.getValue("name").jsonPrimitive.content })
+        entries.forEach { assertEquals(setOf("name", "source", "tags", "includePrereleases"), it.keys) }
+        assertEquals(
+            Json.parseToJsonElement(
+                """{"name":"PPSSPP","source":"https://github.com/hrydgard/ppsspp","tags":["Sony","PSP"],"includePrereleases":true}""",
+            ),
+            entries[2],
+        )
+        assertFalse(export.text.contains("v1.1"))
+        assertFalse(export.text.contains("a.apk"))
+        assertFalse(export.text.contains("\"id\""))
+    }
+
+    @Test
+    fun `import normalises entries as the add screen does`() = runTest {
+        val result = repository.import(
+            listOf(valid(" PPSSPP ", "https://github.com/hrydgard/ppsspp/releases", listOf(" Sony ", "sony", "PSP"), pre = true)),
+        )
+
+        assertEquals(ImportResult.Imported(added = 1, alreadySaved = 0, invalid = 0), result)
+        val saved = db.getAll().single()
+        assertEquals("PPSSPP", saved.name)
+        assertEquals("https://github.com/hrydgard/ppsspp", saved.url)
+        assertEquals("hrydgard/ppsspp", saved.repoKey)
+        assertEquals("Sony,PSP", saved.tags)
+        assertTrue(saved.includePrereleases)
+    }
+
+    @Test
+    fun `entries that break the add rules are counted invalid and the rest are saved`() = runTest {
+        val result = repository.import(
+            listOf(
+                valid("   ", "https://github.com/a/blank"),
+                valid("Http", "http://github.com/a/b"),
+                valid("Other", "https://example.com/a/b"),
+                valid("Many", "https://github.com/a/many", (1..21).map { "t$it" }),
+                valid("Long", "https://github.com/a/long", listOf("x".repeat(31))),
+                RawEntry.Invalid,
+                valid("A", "https://github.com/a/one"),
+                valid("B", "https://github.com/a/two", (1..20).map { "t$it" }),
+                valid("C", "https://github.com/a/three", listOf("x".repeat(30))),
+            ),
+        )
+
+        assertEquals(ImportResult.Imported(added = 3, alreadySaved = 0, invalid = 6), result)
+        assertEquals(listOf("A", "B", "C"), db.getAll().map { it.name })
+    }
+
+    @Test
+    fun `entry for a saved repository is skipped and the saved source is unchanged`() = runTest {
+        val id = add("PPSSPP", "https://github.com/hrydgard/ppsspp")
+        check(id)
+        val before = db.getById(id)
+        val panelBefore = db.panel(id)
+
+        val result = repository.import(listOf(valid("PSP emulator", "https://github.com/HRYDGARD/PPSSPP.git", listOf("Sony"), pre = true)))
+
+        assertEquals(ImportResult.Imported(added = 0, alreadySaved = 1, invalid = 0), result)
+        assertEquals(listOf(before), db.getAll())
+        assertEquals(panelBefore, db.panel(id))
+        assertEquals("v1.18", db.panel(id)!!.previousTag)
+    }
+
+    @Test
+    fun `repeated entry in the file is saved once`() = runTest {
+        val result = repository.import(
+            listOf(valid("First", "https://github.com/a/b"), valid("Second", "https://github.com/A/B/")),
+        )
+
+        assertEquals(ImportResult.Imported(added = 1, alreadySaved = 1, invalid = 0), result)
+        assertEquals("First", db.getAll().single().name)
+    }
+
+    @Test
+    fun `equal names keep file order after a saved one`() = runTest {
+        add("turnip", "https://github.com/saved/turnip")
+
+        repository.import(listOf(valid("Turnip", "https://github.com/first/turnip"), valid("turnip", "https://github.com/second/turnip")))
+
+        assertEquals(
+            listOf("saved/turnip", "first/turnip", "second/turnip"),
+            repository.observeSources().first().map { it.repoKey },
+        )
+    }
+
+    @Test
+    fun `imported sources have no release information`() = runTest {
+        repository.import(listOf(valid("A", "https://github.com/a/b")))
+
+        val id = db.getAll().single().id
+        assertNull(db.panel(id))
+        assertTrue(db.assetsOf(id).isEmpty())
+    }
+
+    @Test
+    fun `constraint failure saves nothing and is reported as failed`() = runTest {
+        val racing = object : SourceDao by db {
+            override suspend fun insertAll(sources: List<SourceEntity>) {
+                db.insert(sources.last().copy(name = "Raced"))
+                db.insertAll(sources)
+            }
+        }
+        val repo = SourceRepository(racing, Clock.systemUTC())
+
+        val result = repo.import(listOf(valid("A", "https://github.com/a/one"), valid("B", "https://github.com/a/two")))
+
+        assertEquals(ImportResult.Failed, result)
+        assertEquals(listOf("Raced"), db.getAll().map { it.name })
+    }
+
+    @Test
+    fun `fake batch insert is all or nothing`() = runTest {
+        add("Saved", "https://github.com/a/saved")
+        val fresh = SourceEntity(name = "New", owner = "a", repo = "new", url = "https://github.com/a/new", repoKey = "a/new", createdAt = 1)
+
+        assertThrows(SQLiteConstraintException::class.java) {
+            kotlinx.coroutines.runBlocking { db.insertAll(listOf(fresh, fresh.copy(name = "Clash", repoKey = "a/saved"))) }
+        }
+        assertEquals(listOf("Saved"), db.getAll().map { it.name })
+    }
+
+    @Test
+    fun `export, delete all and import restores the same sources`() = runTest {
+        repository.add("PPSSPP", "https://github.com/hrydgard/ppsspp", "Sony, PSP", includePrereleases = true)
+        repository.add("Azahar", "https://github.com/azahar-emu/azahar")
+        repository.add("Turnip", "https://github.com/K11MCH1/AdrenoToolsDrivers", "Drivers")
+        fun settings() = db.sources.value.sortedBy { it.name }.map { listOf(it.name, it.url, it.tags, it.includePrereleases) }
+        val before = settings()
+        val text = repository.exportText().text
+        db.getAll().forEach { repository.delete(it.id) }
+
+        val result = repository.import((parseSourcesFile(text) as SourcesFileParse.Ok).entries)
+
+        assertEquals(ImportResult.Imported(added = 3, alreadySaved = 0, invalid = 0), result)
+        assertEquals(before, settings())
     }
 }

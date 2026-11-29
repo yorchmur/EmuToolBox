@@ -45,6 +45,13 @@ class FakeDatabase : SourceDao, PanelDao {
         return id
     }
 
+    override suspend fun insertAll(sources: List<SourceEntity>) {
+        val keys = this.sources.value.map { it.repoKey }.toMutableSet()
+        if (sources.any { !keys.add(it.repoKey) }) throw SQLiteConstraintException("UNIQUE repoKey")
+        val saved = sources.map { it.copy(id = nextId++) }
+        this.sources.update { it + saved }
+    }
+
     override suspend fun deleteById(id: Long) {
         sources.update { list -> list.filterNot { it.id == id } }
         panels.update { it - id }

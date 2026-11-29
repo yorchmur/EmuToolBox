@@ -3,12 +3,17 @@ package com.emutoolbox.sources
 import android.database.sqlite.SQLiteConstraintException
 import com.emutoolbox.data.db.SourceDao
 import com.emutoolbox.data.db.SourceEntity
+import com.emutoolbox.domain.RawEntry
+import com.emutoolbox.domain.SourceEntryDto
+import com.emutoolbox.domain.decodeTags
+import com.emutoolbox.domain.encodeSourcesFile
 import com.emutoolbox.domain.encodeTags
 import com.emutoolbox.domain.parseGitHubSource
 import com.emutoolbox.domain.parseTags
 import com.emutoolbox.domain.tagsWithinLimits
 import kotlinx.coroutines.flow.Flow
 import java.time.Clock
+import java.time.Instant
 import javax.inject.Inject
 
 sealed interface AddSourceResult {
@@ -30,6 +35,16 @@ sealed interface UpdateSourceResult {
 
     /** As [AddSourceResult.TagsTooMany]. */
     data object TagsTooMany : UpdateSourceResult
+}
+
+/** A sources file's text and how many sources it holds. */
+data class SourcesExport(val text: String, val count: Int)
+
+sealed interface ImportResult {
+    data class Imported(val added: Int, val alreadySaved: Int, val invalid: Int) : ImportResult
+
+    /** Saving failed; nothing from the file was saved. */
+    data object Failed : ImportResult
 }
 
 class SourceRepository @Inject constructor(
@@ -106,6 +121,72 @@ class SourceRepository @Inject constructor(
             // Saved concurrently between the check and the update; the unique index caught it.
             UpdateSourceResult.Duplicate
         }
+    }
+
+    /**
+     * Every saved source, in list order, as a sources file. Only the four entry fields are written:
+     * no ids, creation times or release information.
+     */
+    suspend fun exportText(): SourcesExport {
+        val entries = dao.getAll().map {
+            SourceEntryDto(
+                name = it.name,
+                source = it.url,
+                tags = decodeTags(it.tags),
+                includePrereleases = it.includePrereleases,
+            )
+        }
+        return SourcesExport(encodeSourcesFile(entries, Instant.now(clock)), entries.size)
+    }
+
+    /**
+     * Adds the valid, new [entries] with the same rules as [add], all in one transaction. Entries for
+     * a repository that is saved, or that came earlier in [entries], are skipped and leave the saved
+     * source untouched. Added sources keep the order of [entries] among equal names.
+     */
+    suspend fun import(entries: List<RawEntry>): ImportResult {
+        val seenKeys = dao.getAll().map { it.repoKey }.toMutableSet()
+        val now = clock.millis()
+        val toAdd = mutableListOf<SourceEntity>()
+        var alreadySaved = 0
+        var invalid = 0
+        for (entry in entries) {
+            val entity = (entry as? RawEntry.Valid)?.let { newEntity(it, now + toAdd.size) }
+            when {
+                entity == null -> invalid++
+                !seenKeys.add(entity.repoKey) -> alreadySaved++
+                else -> toAdd += entity
+            }
+        }
+        if (toAdd.isNotEmpty()) {
+            try {
+                dao.insertAll(toAdd)
+            } catch (_: SQLiteConstraintException) {
+                // Saved concurrently between the check and the insert; the transaction saved nothing.
+                return ImportResult.Failed
+            }
+        }
+        return ImportResult.Imported(added = toAdd.size, alreadySaved = alreadySaved, invalid = invalid)
+    }
+
+    /** As [add] normalises its input; null when the entry breaks an add rule. */
+    private fun newEntity(entry: RawEntry.Valid, createdAt: Long): SourceEntity? {
+        val name = entry.name.trim()
+        if (name.isEmpty()) return null
+        val repo = parseGitHubSource(entry.source) ?: return null
+        // Joined as typed text, so a tag holding a comma is split exactly as the add screen would split it.
+        val tagList = parseTags(entry.tags.joinToString(","))
+        if (!tagsWithinLimits(tagList)) return null
+        return SourceEntity(
+            name = name,
+            owner = repo.owner,
+            repo = repo.repo,
+            url = repo.url,
+            repoKey = repo.repoKey,
+            createdAt = createdAt,
+            tags = encodeTags(tagList),
+            includePrereleases = entry.includePrereleases,
+        )
     }
 
     /** Removing the source cascades to its panel and stored release assets. */

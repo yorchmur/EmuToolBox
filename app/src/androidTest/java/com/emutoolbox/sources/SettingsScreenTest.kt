@@ -1,16 +1,24 @@
 package com.emutoolbox.sources
 
+import android.os.SystemClock
+import android.view.MotionEvent
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.test.espresso.Espresso
+import androidx.test.platform.app.InstrumentationRegistry
 import com.emutoolbox.ui.theme.EmuToolBoxTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -26,6 +34,8 @@ class SettingsScreenTest {
     )
 
     private var edited: Long? = null
+    private var exports = 0
+    private var imports = 0
 
     private fun show(list: List<SourceRow>? = rows) = composeRule.setContent {
         EmuToolBoxTheme {
@@ -35,8 +45,86 @@ class SettingsScreenTest {
                 onAdd = {},
                 onEdit = { edited = it },
                 onDelete = { id -> rows.removeAll { it.id == id } },
+                onExport = { exports++ },
+                onImport = { imports++ },
             )
         }
+    }
+
+    private fun openMenu() = composeRule.onNodeWithContentDescription("More options").assertHasClickAction().performClick()
+
+    /** A real touch through the window manager, so the menu's popup sees it as a tap outside. */
+    private fun tapOnScreen(node: SemanticsNode) {
+        val center = node.positionOnScreen + Offset(node.size.width / 2f, node.size.height / 2f)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val time = SystemClock.uptimeMillis()
+        instrumentation.sendPointerSync(MotionEvent.obtain(time, time, MotionEvent.ACTION_DOWN, center.x, center.y, 0))
+        instrumentation.sendPointerSync(MotionEvent.obtain(time, time + 50, MotionEvent.ACTION_UP, center.x, center.y, 0))
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun overflowMenuShowsExportAndImport() {
+        show()
+
+        openMenu()
+
+        composeRule.onNodeWithText("Export sources").assertIsDisplayed().assertIsEnabled()
+        composeRule.onNodeWithText("Import sources").assertIsDisplayed().assertIsEnabled()
+        composeRule.onNodeWithText("Add").assertIsDisplayed()
+        composeRule.onNodeWithText("PPSSPP").assertIsDisplayed()
+    }
+
+    @Test
+    fun exportIsDisabledWithNoSources() {
+        show(emptyList())
+
+        openMenu()
+
+        composeRule.onNodeWithText("Export sources").assertIsDisplayed().assertIsNotEnabled()
+        composeRule.onNodeWithText("Import sources").assertIsEnabled()
+    }
+
+    @Test
+    fun tappingOutsideClosesTheMenu() {
+        show()
+        openMenu()
+        composeRule.onNodeWithText("Export sources").assertIsDisplayed()
+
+        tapOnScreen(composeRule.onNodeWithText("Name").fetchSemanticsNode())
+
+        composeRule.onNodeWithText("Export sources").assertDoesNotExist()
+        composeRule.onNodeWithText("Import sources").assertDoesNotExist()
+        assertEquals(0, exports + imports)
+        composeRule.onNodeWithText("PPSSPP").assertIsDisplayed()
+    }
+
+    @Test
+    fun backClosesTheMenu() {
+        show()
+        openMenu()
+        composeRule.onNodeWithText("Import sources").assertIsDisplayed()
+
+        Espresso.pressBack()
+
+        composeRule.onNodeWithText("Import sources").assertDoesNotExist()
+        assertEquals(0, exports + imports)
+    }
+
+    @Test
+    fun choosingAnItemCallsItsCallbackAndClosesTheMenu() {
+        show()
+
+        openMenu()
+        composeRule.onNodeWithText("Export sources").performClick()
+        assertEquals(1, exports)
+        composeRule.onNodeWithText("Export sources").assertDoesNotExist()
+
+        openMenu()
+        composeRule.onNodeWithText("Import sources").performClick()
+        assertEquals(1, imports)
+        assertEquals(1, exports)
+        composeRule.onNodeWithText("Import sources").assertDoesNotExist()
     }
 
     @Test

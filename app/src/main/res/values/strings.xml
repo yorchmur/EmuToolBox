@@ -21,6 +21,33 @@
     <string name="settings_delete_message">%1$s will be removed together with its release information.</string>
     <string name="settings_delete_confirm">Delete</string>
     <string name="settings_delete_dismiss">Cancel</string>
+    <string name="settings_more_options">More options</string>
+    <string name="settings_export_sources">Export sources</string>
+    <string name="settings_import_sources">Import sources</string>
+    <plurals name="settings_exported">
+        <item quantity="one">%1$d source exported</item>
+        <item quantity="other">%1$d sources exported</item>
+    </plurals>
+    <string name="settings_export_failed">Export failed. The file could not be written.</string>
+    <string name="settings_import_failed">Import failed. No sources were added.</string>
+    <string name="settings_import_invalid_file">This is not a valid EmuToolBox sources file.</string>
+    <string name="settings_import_newer_version">This file was made by a newer version of EmuToolBox.</string>
+    <string name="settings_import_too_large">The file is too large. The limit is %1$d MiB.</string>
+    <string name="settings_import_too_many">The file has too many sources. The limit is %1$d.</string>
+    <!-- Import summary: the added part, then the non-zero already-saved and invalid parts, joined by settings_import_summary_separator. -->
+    <plurals name="settings_import_added">
+        <item quantity="one">%1$d source added</item>
+        <item quantity="other">%1$d sources added</item>
+    </plurals>
+    <plurals name="settings_import_already_saved">
+        <item quantity="one">%1$d already in the list</item>
+        <item quantity="other">%1$d already in the list</item>
+    </plurals>
+    <plurals name="settings_import_invalid">
+        <item quantity="one">%1$d invalid</item>
+        <item quantity="other">%1$d invalid</item>
+    </plurals>
+    <string name="settings_import_summary_separator">", "</string>
 
     <!-- GitHub account -->
     <string name="github_account_title">GitHub account</string>

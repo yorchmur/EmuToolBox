@@ -1,0 +1,4 @@
+- Add the hability to export and import list of sources:
+- The downloaded file must be in json format.
+- It must include all info from each source in the application.
+- These options must be located in the Seetings screen.

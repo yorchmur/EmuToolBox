@@ -329,4 +329,18 @@ class AppDatabaseTest {
         }
         assertEquals("o/app", sources.getById(id)!!.repoKey)
     }
+
+    @Test
+    fun batchInsertWithAConflictingRepoKeySavesNothing() = runTest {
+        sources.insert(source("taken", createdAt = 1))
+        try {
+            sources.insertAll(listOf(source("new", createdAt = 2), source("TAKEN", createdAt = 3, name = "Clash")))
+            fail("Expected the unique index to reject the batch")
+        } catch (_: SQLiteConstraintException) {
+        }
+        assertEquals(listOf("o/taken"), sources.getAll().map { it.repoKey })
+
+        sources.insertAll(listOf(source("one", createdAt = 4), source("two", createdAt = 5)))
+        assertEquals(listOf("ONE", "TAKEN", "TWO"), sources.getAll().map { it.name })
+    }
 }
