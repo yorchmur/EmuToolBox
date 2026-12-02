@@ -131,4 +131,75 @@ class MigrationTest {
         }
         db.close()
     }
+
+    /**
+     * Three sources: one with tags, one with pre-releases on, and one with a panel, assets and a
+     * completed download. Every row becomes a GitHub source and keeps its key and release information.
+     */
+    @Test
+    fun migrate3To4MakesEverySourceAGitHubSourceAndKeepsEverything() {
+        helper.createDatabase(name, 3).apply {
+            execSQL(
+                "INSERT INTO source (id, name, owner, repo, url, repoKey, createdAt, tags, includePrereleases) VALUES " +
+                    "(1, 'PPSSPP', 'hrydgard', 'ppsspp', 'https://github.com/hrydgard/ppsspp', 'hrydgard/ppsspp', 10, " +
+                    "'Sony,PSP', 0), " +
+                    "(2, 'BoxShelf', 'sassiestrhihno', 'boxshelf-beta', " +
+                    "'https://github.com/sassiestrhihno/boxshelf-beta', 'sassiestrhihno/boxshelf-beta', 30, '', 1), " +
+                    "(3, 'Dolphin', 'dolphin-emu', 'dolphin', 'https://github.com/dolphin-emu/dolphin', " +
+                    "'dolphin-emu/dolphin', 20, '', 0)",
+            )
+            execSQL(
+                "INSERT INTO panel (sourceId, latestTag, releaseUrl, previousTag, checkedAt, errorKind, " +
+                    "rateLimitResetAt, pendingDownloadId, pendingTag) VALUES " +
+                    "(3, '2509', 'https://r3', '2509', 6, NULL, NULL, NULL, NULL)",
+            )
+            execSQL(
+                "INSERT INTO release_asset (id, sourceId, name, downloadUrl) VALUES " +
+                    "(1, 3, 'dolphin-universal.apk', 'https://d1'), (2, 3, 'dolphin-arm64.apk', 'https://d2')",
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(name, 4, true)
+
+        db.query(
+            "SELECT id, name, host, url, repoKey, tags, includePrereleases FROM source ORDER BY createdAt, id",
+        ).use { c ->
+            val rows = buildList {
+                while (c.moveToNext()) add((0 until c.columnCount).map { c.getString(it) })
+            }
+            assertEquals(
+                listOf(
+                    listOf("1", "PPSSPP", "github.com", "https://github.com/hrydgard/ppsspp", "hrydgard/ppsspp", "Sony,PSP", "0"),
+                    listOf("3", "Dolphin", "github.com", "https://github.com/dolphin-emu/dolphin", "dolphin-emu/dolphin", "", "0"),
+                    listOf(
+                        "2", "BoxShelf", "github.com", "https://github.com/sassiestrhihno/boxshelf-beta",
+                        "sassiestrhihno/boxshelf-beta", "", "1",
+                    ),
+                ),
+                rows,
+            )
+        }
+        db.query(
+            "SELECT sourceId, latestTag, releaseUrl, previousTag, checkedAt, errorKind, pendingDownloadId FROM panel",
+        ).use { c ->
+            val rows = buildList {
+                while (c.moveToNext()) add((0 until c.columnCount).map { if (c.isNull(it)) null else c.getString(it) })
+            }
+            assertEquals(listOf(listOf("3", "2509", "https://r3", "2509", "6", null, null)), rows)
+        }
+        db.query("SELECT id, sourceId, name, downloadUrl FROM release_asset ORDER BY id").use { c ->
+            val rows = buildList {
+                while (c.moveToNext()) add((0 until c.columnCount).map { c.getString(it) })
+            }
+            assertEquals(
+                listOf(
+                    listOf("1", "3", "dolphin-universal.apk", "https://d1"),
+                    listOf("2", "3", "dolphin-arm64.apk", "https://d2"),
+                ),
+                rows,
+            )
+        }
+        db.close()
+    }
 }

@@ -6,6 +6,7 @@ import com.emutoolbox.domain.CheckError
 import com.emutoolbox.domain.CheckResult
 import com.emutoolbox.domain.Release
 import com.emutoolbox.domain.ReleaseChecker
+import com.emutoolbox.domain.RepoHost
 import com.emutoolbox.sources.AddSourceResult
 import com.emutoolbox.sources.SourceRepository
 import com.emutoolbox.testing.FakeDatabase
@@ -27,7 +28,7 @@ class AppsViewModelTest {
 
     private val db = FakeDatabase()
     private val sources = SourceRepository(db, Clock.systemUTC())
-    private val refresh = RefreshUseCase(db, db, ReleaseChecker { _, _, _ -> CheckResult.Success(Release("v1", "https://r", emptyList())) }, Clock.systemUTC())
+    private val refresh = RefreshUseCase(db, db, ReleaseChecker { _, _, _, _ -> CheckResult.Success(Release("v1", "https://r", emptyList())) }, Clock.systemUTC())
 
     private fun TestScope.viewModel(handle: SavedStateHandle = SavedStateHandle()): AppsViewModel {
         val vm = AppsViewModel(db, refresh, handle)
@@ -332,5 +333,26 @@ class AppsViewModelTest {
 
         assertTrue(restored.updatesOnly)
         assertEquals(listOf("A"), restored.panels.map { it.name })
+    }
+
+    @Test
+    fun `an Eden panel carries its host and maps the unreachable reason back`() = runTest {
+        val id = (sources.add("Eden", "https://git.eden-emu.dev/eden-emu/eden") as AddSourceResult.Added).id
+        db.createMissingPanels()
+        db.recordSuccess(id, db.getById(id)!!.repoKey, "v0.2.1", "https://r", 1, emptyList())
+        db.recordFailure(id, db.getById(id)!!.repoKey, PanelErrorKind.SERVER_UNREACHABLE, null, null, 2)
+
+        val panel = viewModel().uiState.value.panels.single()
+
+        assertEquals(RepoHost.EDEN, panel.host)
+        assertEquals(CheckError.ServerUnreachable, panel.failure)
+        assertEquals("v0.2.1", panel.latestTag)
+    }
+
+    @Test
+    fun `a GitHub panel carries the GitHub host`() = runTest {
+        add("A", "")
+
+        assertEquals(RepoHost.GITHUB, viewModel().uiState.value.panels.single().host)
     }
 }

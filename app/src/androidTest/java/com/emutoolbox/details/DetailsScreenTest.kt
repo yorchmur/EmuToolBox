@@ -249,4 +249,64 @@ class DetailsScreenTest {
             Intents.release()
         }
     }
+
+    private val edenApks = listOf("chromeos", "legacy", "optimized", "standard").map {
+        ReleaseAsset("Eden-Android-v0.2.1-$it.apk", "https://stable.eden-emu.dev/v0.2.1/Eden-Android-v0.2.1-$it.apk")
+    }
+
+    @Test
+    fun edenReleaseListsItsFourApksInOrder() {
+        var current by mutableStateOf(state(download = DownloadAvailability.Choose(edenApks)))
+        composeRule.setContent {
+            EmuToolBoxTheme {
+                DetailsContent(
+                    state = current,
+                    onBack = {},
+                    onDownload = { current = current.copy(pickerOpen = true) },
+                    onChooseFile = {
+                        chosen += it
+                        current = current.copy(pickerOpen = false, downloadMessage = DownloadMessage.Started(it.name))
+                    },
+                    onDismissPicker = { current = current.copy(pickerOpen = false) },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Download").performClick()
+
+        val tops = edenApks.map {
+            composeRule.onNodeWithText(it.name).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+        }
+        assertEquals("files keep the release's order", tops.sorted(), tops)
+        assertTrue(chosen.isEmpty())
+
+        composeRule.onNodeWithText("Eden-Android-v0.2.1-standard.apk").performClick()
+
+        assertEquals(listOf(edenApks[3]), chosen)
+        composeRule.onNodeWithText(
+            "Download started: Eden-Android-v0.2.1-standard.apk. Progress is shown in the notification.",
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun webOpensTheEdenReleasePage() {
+        val edenRelease = "https://git.eden-emu.dev/eden-emu/eden/releases/tag/v0.2.1"
+        val opened = mutableListOf<String>()
+        show(state(webUrl = edenRelease), launcher = { opened += it; true })
+
+        composeRule.onNodeWithText("Web").performClick()
+
+        assertEquals(listOf(edenRelease), opened)
+    }
+
+    @Test
+    fun webOpensTheEdenRepositoryWhenNoReleaseIsKnown() {
+        val edenRepo = "https://git.eden-emu.dev/eden-emu/eden"
+        val opened = mutableListOf<String>()
+        show(state(latest = null, download = DownloadAvailability.NoRelease, webUrl = edenRepo), launcher = { opened += it; true })
+
+        composeRule.onNodeWithText("Web").performClick()
+
+        assertEquals(listOf(edenRepo), opened)
+    }
 }

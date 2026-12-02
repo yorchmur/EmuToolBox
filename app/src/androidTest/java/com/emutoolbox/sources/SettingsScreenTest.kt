@@ -184,7 +184,7 @@ class SettingsScreenTest {
 
         composeRule.onNodeWithText("Name").assertIsDisplayed()
         composeRule.onNodeWithText("Add").assertIsDisplayed()
-        composeRule.onNodeWithText("No sources yet. Tap Add to watch a GitHub repository.").assertIsDisplayed()
+        composeRule.onNodeWithText("No sources yet. Tap Add to watch a repository.").assertIsDisplayed()
     }
 
     @Test

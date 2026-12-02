@@ -61,6 +61,7 @@ class FakeDatabase : SourceDao, PanelDao {
     override suspend fun updateRow(
         id: Long,
         name: String,
+        host: String,
         owner: String,
         repo: String,
         url: String,
@@ -74,7 +75,8 @@ class FakeDatabase : SourceDao, PanelDao {
             list.map {
                 if (it.id == id) {
                     it.copy(
-                        name = name, owner = owner, repo = repo, url = url, repoKey = repoKey, tags = tags,
+                        name = name, host = host, owner = owner, repo = repo, url = url, repoKey = repoKey,
+                        tags = tags,
                         includePrereleases = includePrereleases,
                     )
                 } else {
@@ -94,13 +96,19 @@ class FakeDatabase : SourceDao, PanelDao {
     // PanelDao
 
     override fun observePanels(): Flow<List<PanelWithSource>> = combine(sources, panels) { sources, panels ->
-        sources.sortedWith(sourceOrder).mapNotNull { s -> panels[s.id]?.let { PanelWithSource(it, s.name, s.url, s.tags) } }
+        sources.sortedWith(sourceOrder).mapNotNull { s ->
+            panels[s.id]?.let { PanelWithSource(it, s.name, s.url, s.tags, s.host) }
+        }
     }
 
     override fun observePanel(sourceId: Long): Flow<PanelWithSource?> = combine(sources, panels) { sources, panels ->
         val source = sources.firstOrNull { it.id == sourceId }
         val panel = panels[sourceId]
-        if (source != null && panel != null) PanelWithSource(panel, source.name, source.url, source.tags) else null
+        if (source != null && panel != null) {
+            PanelWithSource(panel, source.name, source.url, source.tags, source.host)
+        } else {
+            null
+        }
     }
 
     override fun observeAssets(sourceId: Long): Flow<List<ReleaseAssetEntity>> =

@@ -35,6 +35,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.emutoolbox.domain.CheckError
+import com.emutoolbox.domain.RepoHost
 import com.emutoolbox.ui.theme.EmuToolBoxTheme
 import com.emutoolbox.ui.theme.GameBoy
 import org.junit.Assert.assertEquals
@@ -101,7 +102,8 @@ class AppsScreenTest {
         latest: String? = "v1.19",
         failure: CheckError? = null,
         tags: List<String> = emptyList(),
-    ) = PanelUi(id, name, latest, status, failure, tags)
+        host: RepoHost = RepoHost.GITHUB,
+    ) = PanelUi(id, name, latest, status, failure, tags, host)
 
     private fun panelNode(id: Long, text: String) =
         composeRule.onNode(hasText(text) and hasParentPanel(id), useUnmergedTree = true)
@@ -230,6 +232,36 @@ class AppsScreenTest {
         panelNode(5, "Check failed: no releases").assertExists()
         panelNode(6, "Check failed: GitHub limit reached, try again after $time").assertExists()
         panelNode(7, "Check failed: only pre-releases (turn on Include pre-releases in Settings)").assertExists()
+    }
+
+    @Test
+    fun edenPanelsNameTheirServer() {
+        val eden = RepoHost.EDEN
+        val notChecked = PanelStatus.NOT_CHECKED
+        val reset = Instant.parse("2026-10-25T15:30:00Z").toEpochMilli()
+        show(
+            AppsUiState(
+                panels = listOf(
+                    panel(1, "Eden", PanelStatus.UPDATE_AVAILABLE, failure = CheckError.ServerUnreachable, host = eden),
+                    panel(2, "Eden Nightly", notChecked, latest = null, failure = CheckError.RateLimited(reset), host = eden),
+                    panel(3, "Eden Beta", notChecked, latest = null, failure = CheckError.RateLimited(null), host = eden),
+                    panel(4, "PPSSPP", PanelStatus.UP_TO_DATE, failure = CheckError.NoNetwork),
+                ),
+                isLoading = false,
+            ),
+        )
+        val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
+            .format(Instant.ofEpochMilli(reset).atZone(ZoneId.systemDefault()))
+
+        panelNode(1, "Check failed: Couldn't reach git.eden-emu.dev").assertExists()
+        panelNode(1, "New version: v1.19").assertExists()
+        panelNode(2, "Check failed: git.eden-emu.dev limit reached, try again after $time").assertExists()
+        panelNode(3, "Check failed: git.eden-emu.dev limit reached").assertExists()
+        for (id in listOf(2L, 3L)) {
+            composeRule.onNode(hasText("GitHub", substring = true) and hasParentPanel(id), useUnmergedTree = true)
+                .assertDoesNotExist()
+        }
+        panelNode(4, "Check failed: no network").assertExists()
     }
 
     @Test

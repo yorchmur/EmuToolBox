@@ -1,7 +1,8 @@
 # EmuToolBox
 
-EmuToolBox is an Android app that keeps track of emulators and other apps released on GitHub. Add the
-GitHub repositories you follow, tap **Refresh**, and it shows which ones have a new release. From there
+EmuToolBox is an Android app that keeps track of emulators and other apps released on GitHub or on
+Eden's own git server. Add the repositories you follow, tap **Refresh**, and it shows which ones have a
+new release. From there
 you can open the release page or download the APK (or driver ZIP) straight to your Downloads folder.
 
 It has a fixed light theme modelled on the original Game Boy.
@@ -22,15 +23,33 @@ will ask you to allow installs from your browser or file manager the first time.
 Open the drawer and choose **Settings**, then **Add**. Each source has:
 
 - **Name**: how the app is labelled on the Apps screen.
-- **Source**: a GitHub repository URL, `https://github.com/<owner>/<repo>`. You can paste a GitHub page
-  URL too, such as `.../releases`, `.../releases/latest`, `.../releases/tag/<tag>` or `.../tree/<ref>`;
-  everything after the repository name is dropped when saving. The same repository can't be added twice.
+- **Source**: a repository URL on one of the [supported sources](#supported-sources), such as
+  `https://github.com/<owner>/<repo>`. You can paste a release or branch page URL too; everything after
+  the repository name is dropped when saving. The same repository can't be added twice, but the same
+  owner and name on the two hosts are different sources.
 - **Tags** (optional): comma-separated labels for filtering, up to 20 tags of 30 characters each.
   Duplicates (ignoring case) are removed.
 - **Include pre-releases**: off by default. When on, Refresh also considers pre-releases.
 
 Sources are listed by name and can be edited or deleted from the same screen. Changing a source to a
-different repository clears its stored release information.
+different repository, including the same owner and name on the other host, clears its stored release
+information.
+
+### Supported sources
+
+Only these two hosts are accepted, always over `https`:
+
+| Host | Example | Page URLs you can paste |
+| --- | --- | --- |
+| GitHub | `https://github.com/hrydgard/ppsspp` | `.../releases`, `.../releases/latest`, `.../releases/tag/<tag>`, `.../tree/<ref>` |
+| Eden's server (git.eden-emu.dev) | `https://git.eden-emu.dev/eden-emu/eden` (stable releases), `https://git.eden-emu.dev/eden-ci/nightly` (nightly builds) | `.../releases`, `.../releases/latest`, `.../releases/tag/<tag>`, `.../src/branch/<ref>` |
+
+Eden's nightly releases attach no files: their APKs are only linked from the release notes, on
+`nightly.eden-emu.dev`. For an Eden release with no attached APK or ZIP, the app takes the APKs from
+those links. It only accepts https links to `eden-emu.dev` hosts that end in `.apk`, reads at most the
+first 64 KiB of the notes and keeps at most 20 links. GitHub release notes are never read.
+
+Requests to git.eden-emu.dev never carry your GitHub sign-in or any other credentials.
 
 ### Export and import sources
 
@@ -41,8 +60,8 @@ The app keeps no automatic backup, so to move your sources to a new phone or a f
   SD card), suggested as `emutoolbox-sources-YYYY-MM-DD.json`. It is disabled while the list is empty.
 - **Import sources** reads such a file and adds its sources to the list. A source whose repository is
   already saved, or that appears twice in the file, is skipped and the saved one is left as it is. An
-  entry that breaks the Add rules (blank name, a URL that isn't an https GitHub repository, too many or
-  too long tags, a missing or wrongly typed field) is skipped too. A message then says how many were
+  entry that breaks the Add rules (blank name, a URL that isn't an https repository on a supported
+  host, too many or too long tags, a missing or wrongly typed field) is skipped too. A message then says how many were
   added, already in the list and invalid. Like sources added by hand, imported sources get their panel on
   the Apps screen at the next Refresh.
 
@@ -75,24 +94,26 @@ version, downloads) or anything from your GitHub account, such as the token or y
 ```
 
 `format` and `version` identify the file, `exportedAt` is when it was written, and `sources` lists the
-sources in Settings order. Other keys are ignored on import.
+sources in Settings order. Other keys are ignored on import. An entry's `source` may be a GitHub or a
+git.eden-emu.dev URL; older versions of the app count git.eden-emu.dev entries as invalid and skip them.
 
 ### Check for updates (Apps)
 
 The Apps screen opens at launch and shows one panel per source, sorted by name. **Refresh** looks up
-each source's latest GitHub release (drafts are never counted) and marks the panel as:
+each source's latest release on its own host (drafts are never counted) and marks the panel as:
 
 - **Update available**: the latest release tag differs from the one you last downloaded through
   EmuToolBox. A source you've never downloaded counts as having an update.
 - **Up to date**
-- **Check failed**: for example no network, repository not found, no releases, or GitHub's rate limit.
-  One source failing doesn't stop the others.
+- **Check failed**: for example no network, repository not found, no releases, or the host's rate limit.
+  When git.eden-emu.dev can't be reached (including when the phone is offline), its panels say so by
+  name. One source failing doesn't stop the others, and GitHub's rate limit doesn't stop Eden checks.
 
 The counter shows how many visible panels have an update; tap it to show only those. The tag filter
 narrows the list to sources with a given tag. Results are kept between launches.
 
-Answers from GitHub are cached on the device, so refreshing again within a minute doesn't use up
-requests.
+Answers from GitHub and git.eden-emu.dev are cached on the device, so refreshing again shortly after
+doesn't use up requests.
 
 ### GitHub sign-in (optional)
 
@@ -112,7 +133,8 @@ encrypted on the device. **Sign out** forgets it. To revoke access completely, r
 - **Web** opens the release page in your browser.
 - **Download** saves the release's APK to the public Downloads folder through Android's download manager,
   which shows its progress notification. When the release has several APKs, it picks the one for your
-  device's CPU architecture, then a "universal" one, then the first.
+  device's CPU architecture, then a "universal" one. When none of them fits, as with Eden's standard,
+  optimized, legacy and ChromeOS builds, it asks which APK to download.
 
 A source tagged **Drivers** (any letter case) can also download ZIP files. If its release has more than
 one APK or ZIP, you choose which one from a list.
@@ -150,8 +172,8 @@ kotlinx.serialization. Source layout under `app/src/main/java/com/emutoolbox/`:
 | `updates` | Apps screen, Refresh, filters |
 | `details` | Details screen and downloads |
 | `sources` | Settings, add and edit source screens, source repository |
-| `domain` | GitHub URL parsing, tags, APK selection, update rules |
-| `data` | Room database and the GitHub API client |
+| `domain` | Source URL parsing and hosts, tags, APK selection, release-note links, update rules |
+| `data` | Room database, the GitHub API client and the git.eden-emu.dev (Forgejo) client |
 | `ui/theme` | Game Boy palette and component styles |
 
 ### GitHub sign-in client ID

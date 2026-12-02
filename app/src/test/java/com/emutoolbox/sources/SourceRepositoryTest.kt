@@ -6,6 +6,7 @@ import com.emutoolbox.data.db.ReleaseAssetEntity
 import com.emutoolbox.data.db.SourceDao
 import com.emutoolbox.data.db.SourceEntity
 import com.emutoolbox.domain.RawEntry
+import com.emutoolbox.domain.RepoHost
 import com.emutoolbox.domain.SourcesFileParse
 import com.emutoolbox.domain.parseSourcesFile
 import com.emutoolbox.testing.FakeDatabase
@@ -462,5 +463,147 @@ class SourceRepositoryTest {
 
         assertEquals(ImportResult.Imported(added = 3, alreadySaved = 0, invalid = 0), result)
         assertEquals(before, settings())
+    }
+
+    // git.eden-emu.dev sources
+
+    @Test
+    fun `Eden source is saved normalised on its host`() = runTest {
+        val result = repository.add("Eden", "https://git.eden-emu.dev/eden-emu/eden/")
+
+        assertTrue(result is AddSourceResult.Added)
+        val saved = db.getAll().single()
+        assertEquals("https://git.eden-emu.dev/eden-emu/eden", saved.url)
+        assertEquals(RepoHost.EDEN.domain, saved.host)
+        assertEquals("eden-emu", saved.owner)
+        assertEquals("eden", saved.repo)
+        assertEquals("git.eden-emu.dev/eden-emu/eden", saved.repoKey)
+    }
+
+    @Test
+    fun `Eden nightly releases page is saved as the repository URL`() = runTest {
+        repository.add("Eden Nightly", "https://git.eden-emu.dev/eden-ci/nightly/releases")
+
+        assertEquals("https://git.eden-emu.dev/eden-ci/nightly", db.getAll().single().url)
+    }
+
+    @Test
+    fun `GitHub sources are saved on the GitHub host`() = runTest {
+        repository.add("PPSSPP", "https://github.com/hrydgard/ppsspp")
+
+        assertEquals(RepoHost.GITHUB.domain, db.getAll().single().host)
+    }
+
+    @Test
+    fun `Eden duplicate in other case or with a suffix is rejected`() = runTest {
+        repository.add("Eden", "https://git.eden-emu.dev/eden-emu/eden")
+
+        assertEquals(AddSourceResult.Duplicate, repository.add("Again", "https://git.eden-emu.dev/Eden-Emu/Eden/releases"))
+        assertEquals(AddSourceResult.Duplicate, repository.add("Again", "https://GIT.EDEN-EMU.DEV/eden-emu/eden.git"))
+        assertEquals(1, db.getAll().size)
+    }
+
+    @Test
+    fun `the same owner and repo on both hosts are two sources`() = runTest {
+        assertTrue(repository.add("Eden GitHub", "https://github.com/eden-emu/eden") is AddSourceResult.Added)
+        assertTrue(repository.add("Eden", "https://git.eden-emu.dev/eden-emu/eden") is AddSourceResult.Added)
+
+        assertEquals(
+            listOf("git.eden-emu.dev/eden-emu/eden", "eden-emu/eden"),
+            db.getAll().map { it.repoKey },
+        )
+    }
+
+    @Test
+    fun `other hosts are rejected`() = runTest {
+        assertEquals(AddSourceResult.InvalidUrl, repository.add("X", "https://codeberg.org/a/b"))
+        assertEquals(AddSourceResult.InvalidUrl, repository.add("X", "https://eden-emu.dev/a/b"))
+        assertEquals(AddSourceResult.InvalidUrl, repository.add("X", "http://git.eden-emu.dev/eden-emu/eden"))
+        assertTrue(db.getAll().isEmpty())
+    }
+
+    @Test
+    fun `moving a source to the other host resets release information`() = runTest {
+        val id = add("Eden", "https://github.com/eden-emu/eden")
+        check(id)
+        val oldKey = db.getById(id)!!.repoKey
+
+        assertEquals(UpdateSourceResult.Updated, repository.update(id, "Eden", "https://git.eden-emu.dev/eden-emu/eden"))
+
+        val saved = db.getById(id)!!
+        assertEquals(RepoHost.EDEN.domain, saved.host)
+        assertEquals("https://git.eden-emu.dev/eden-emu/eden", saved.url)
+        assertEquals("git.eden-emu.dev/eden-emu/eden", saved.repoKey)
+        assertEquals(PanelEntity(sourceId = id), db.panel(id))
+        assertTrue(db.assetsOf(id).isEmpty())
+
+        // A GitHub check that was in flight lands for the old key and is discarded.
+        db.recordSuccess(id, oldKey, "v9", "https://r", 6, listOf(ReleaseAssetEntity(sourceId = id, name = "x.apk", downloadUrl = "https://x")))
+        assertEquals(PanelEntity(sourceId = id), db.panel(id))
+        assertTrue(db.assetsOf(id).isEmpty())
+    }
+
+    @Test
+    fun `Eden suffix-only edit keeps release information`() = runTest {
+        val id = add("Eden", "https://git.eden-emu.dev/eden-emu/eden")
+        check(id)
+        val before = db.panel(id)
+
+        assertEquals(
+            UpdateSourceResult.Updated,
+            repository.update(id, "Eden", "https://git.eden-emu.dev/eden-emu/eden/src/branch/master"),
+        )
+
+        assertEquals("https://git.eden-emu.dev/eden-emu/eden", db.getById(id)!!.url)
+        assertEquals(before, db.panel(id))
+        assertEquals(1, db.assetsOf(id).size)
+    }
+
+    @Test
+    fun `editing onto a saved repository on the other host is a duplicate`() = runTest {
+        add("Eden", "https://git.eden-emu.dev/eden-emu/eden")
+        val id = add("Eden GitHub", "https://github.com/eden-emu/eden")
+
+        assertEquals(UpdateSourceResult.Duplicate, repository.update(id, "Eden GitHub", "https://git.eden-emu.dev/EDEN-EMU/eden"))
+        assertEquals(RepoHost.GITHUB.domain, db.getById(id)!!.host)
+    }
+
+    @Test
+    fun `import accepts Eden entries, treats a cross-host pair as two sources and rejects other hosts`() = runTest {
+        add("Eden GitHub", "https://github.com/eden-emu/eden")
+
+        val result = repository.import(
+            listOf(
+                valid("Eden", "https://git.eden-emu.dev/eden-emu/eden/releases"),
+                valid("Codeberg", "https://codeberg.org/a/b"),
+                valid("Eden again", "https://git.eden-emu.dev/EDEN-EMU/EDEN"),
+            ),
+        )
+
+        assertEquals(ImportResult.Imported(added = 1, alreadySaved = 1, invalid = 1), result)
+        val eden = db.getAll().single { it.host == RepoHost.EDEN.domain }
+        assertEquals("Eden", eden.name)
+        assertEquals("https://git.eden-emu.dev/eden-emu/eden", eden.url)
+        assertEquals(2, db.getAll().size)
+    }
+
+    @Test
+    fun `Eden sources round-trip through export and import`() = runTest {
+        repository.add("Eden", "https://git.eden-emu.dev/eden-emu/eden", "Switch")
+        repository.add("Eden Nightly", "https://git.eden-emu.dev/eden-ci/nightly", includePrereleases = true)
+        val text = repository.exportText().text
+        db.getAll().forEach { repository.delete(it.id) }
+
+        val parsed = parseSourcesFile(text) as SourcesFileParse.Ok
+        assertEquals(ImportResult.Imported(added = 2, alreadySaved = 0, invalid = 0), repository.import(parsed.entries))
+
+        assertEquals(
+            listOf(
+                Triple("https://git.eden-emu.dev/eden-emu/eden", "Switch", false),
+                Triple("https://git.eden-emu.dev/eden-ci/nightly", "", true),
+            ),
+            db.getAll().map { Triple(it.url, it.tags, it.includePrereleases) },
+        )
+        assertTrue(db.getAll().all { it.host == RepoHost.EDEN.domain })
     }
 }

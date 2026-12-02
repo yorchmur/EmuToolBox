@@ -7,6 +7,8 @@ import com.emutoolbox.domain.CheckResult
 import com.emutoolbox.domain.Release
 import com.emutoolbox.domain.ReleaseAsset
 import com.emutoolbox.domain.ReleaseChecker
+import com.emutoolbox.domain.RepoHost
+import com.emutoolbox.domain.extractNoteApkLinks
 import com.emutoolbox.sources.AddSourceResult
 import com.emutoolbox.sources.SourceRepository
 import com.emutoolbox.sources.UpdateSourceResult
@@ -34,7 +36,7 @@ class RefreshUseCaseTest {
     /** Results per `owner/repo`; anything not listed succeeds with tag v1. */
     private val results = mutableMapOf<String, CheckResult>()
     private val calls = mutableListOf<String>()
-    private val checker = ReleaseChecker { owner, repo, _ ->
+    private val checker = ReleaseChecker { _, owner, repo, _ ->
         calls += "$owner/$repo"
         results["$owner/$repo"] ?: success("v1")
     }
@@ -95,7 +97,7 @@ class RefreshUseCaseTest {
     fun `under a rate limit the first source by name is the one checked`() = runTest {
         sources.add("Zeta", "https://github.com/o/zeta")
         sources.add("Alpha", "https://github.com/o/alpha")
-        val limitedChecker = ReleaseChecker { owner, repo, _ ->
+        val limitedChecker = ReleaseChecker { _, owner, repo, _ ->
             calls += "$owner/$repo"
             CheckResult.Failure(CheckError.RateLimited(resetAtMillis = 9_000))
         }
@@ -132,8 +134,9 @@ class RefreshUseCaseTest {
     fun `unexpected error fails only that source`() = runTest {
         val ok = addSource("ok")
         val broken = addSource("broken")
-        val throwing = ReleaseChecker { owner, repo, _ ->
-            if (repo == "broken") throw IllegalStateException("boom") else checker.check(owner, repo, false)
+        val throwing = ReleaseChecker { _, owner, repo, _ ->
+            if (repo == "broken") throw IllegalStateException("boom")
+            checker.check(RepoHost.GITHUB, owner, repo, false)
         }
 
         assertTrue(refresh(throwing)())
@@ -216,7 +219,7 @@ class RefreshUseCaseTest {
         addSource("slow")
         val gate = CompletableDeferred<Unit>()
         val slowChecks = AtomicInteger()
-        val useCase = refresh { _, _, _ ->
+        val useCase = refresh { _, _, _, _ ->
             slowChecks.incrementAndGet()
             gate.await()
             success("v1")
@@ -237,7 +240,7 @@ class RefreshUseCaseTest {
     @Test
     fun `rate limit stops further calls and marks the remaining sources`() = runTest {
         val ids = (1..6).map { addSource("r$it") }
-        val limitedChecker = ReleaseChecker { owner, repo, _ ->
+        val limitedChecker = ReleaseChecker { _, owner, repo, _ ->
             calls += "$owner/$repo"
             CheckResult.Failure(CheckError.RateLimited(resetAtMillis = 9_000))
         }
@@ -258,7 +261,7 @@ class RefreshUseCaseTest {
         val inFlight = AtomicInteger()
         val maxInFlight = AtomicInteger()
         val gate = CompletableDeferred<Unit>()
-        val useCase = refresh { _, _, _ ->
+        val useCase = refresh { _, _, _, _ ->
             maxInFlight.accumulateAndGet(inFlight.incrementAndGet(), ::maxOf)
             gate.await()
             inFlight.decrementAndGet()
@@ -280,7 +283,7 @@ class RefreshUseCaseTest {
         val fast = addSource("fast")
         val slow = addSource("slow")
         val slowGate = CompletableDeferred<Unit>()
-        val useCase = refresh { _, repo, _ ->
+        val useCase = refresh { _, _, repo, _ ->
             if (repo == "slow") slowGate.await()
             success("v-$repo")
         }
@@ -299,7 +302,7 @@ class RefreshUseCaseTest {
     private suspend fun TestScope.refreshWhileEditing(result: CheckResult, edit: suspend (Long) -> Unit): Long {
         val id = addSource("app")
         val gate = CompletableDeferred<Unit>()
-        val useCase = refresh { _, _, _ ->
+        val useCase = refresh { _, _, _, _ ->
             gate.await()
             result
         }
@@ -317,6 +320,18 @@ class RefreshUseCaseTest {
             assertEquals(UpdateSourceResult.Updated, sources.update(id, "APP", "https://github.com/o/moved"))
         }
 
+        assertNull(db.panel(id)!!.latestTag)
+        assertNull(db.panel(id)!!.checkedAt)
+        assertTrue(db.assetsOf(id).isEmpty())
+    }
+
+    @Test
+    fun `GitHub result is discarded after the source moves to the Eden server`() = runTest {
+        val id = refreshWhileEditing(success("v9", "old.apk")) { id ->
+            assertEquals(UpdateSourceResult.Updated, sources.update(id, "APP", "https://git.eden-emu.dev/o/app"))
+        }
+
+        assertEquals("git.eden-emu.dev", db.getById(id)!!.host)
         assertNull(db.panel(id)!!.latestTag)
         assertNull(db.panel(id)!!.checkedAt)
         assertTrue(db.assetsOf(id).isEmpty())
@@ -349,7 +364,7 @@ class RefreshUseCaseTest {
         db.updateSource(db.getById(beta)!!.copy(includePrereleases = true), repoChanged = false)
         val seen = mutableMapOf<String, Boolean>()
 
-        refresh { _, repo, includePrereleases ->
+        refresh { _, _, repo, includePrereleases ->
             synchronized(seen) { seen[repo] = includePrereleases }
             success("v1")
         }()
@@ -367,5 +382,117 @@ class RefreshUseCaseTest {
         val panel = db.panel(id)!!
         assertEquals(PanelErrorKind.ONLY_PRERELEASES, panel.errorKind)
         assertNull(panel.latestTag)
+    }
+
+    // Hosts
+
+    private suspend fun addEden(repo: String): Long =
+        (sources.add("EDEN-${repo.uppercase()}", "https://git.eden-emu.dev/eden-emu/$repo") as AddSourceResult.Added).id
+
+    @Test
+    fun `each source is checked on its own host`() = runTest {
+        addSource("app")
+        addEden("eden")
+        val seen = mutableListOf<Pair<RepoHost, String>>()
+
+        refresh { host, owner, repo, _ ->
+            synchronized(seen) { seen += host to "$owner/$repo" }
+            success("v1")
+        }()
+
+        assertEquals(setOf(RepoHost.GITHUB to "o/app", RepoHost.EDEN to "eden-emu/eden"), seen.toSet())
+        assertEquals(2, seen.size)
+    }
+
+    @Test
+    fun `APKs taken from the notes are stored as the source's release assets`() = runTest {
+        val id = addEden("nightly")
+        val tag = "v1795995219.ef22d01ad2"
+        val notes = checkNotNull(javaClass.getResource("/eden/nightly-body.md")).readText()
+
+        refresh { _, _, _, _ ->
+            val url = "https://git.eden-emu.dev/eden-ci/nightly/releases/tag/$tag"
+            CheckResult.Success(Release(tag, url, extractNoteApkLinks(notes)))
+        }()
+
+        assertEquals(tag, db.panel(id)!!.latestTag)
+        assertEquals(
+            listOf(
+                "Eden-Android-ef22d01ad2-standard.apk",
+                "Eden-Android-ef22d01ad2-optimized.apk",
+                "Eden-Android-ef22d01ad2-legacy.apk",
+            ),
+            db.assetsOf(id).map { it.name },
+        )
+        assertTrue(db.assetsOf(id).all { it.downloadUrl.startsWith("https://nightly.eden-emu.dev/$tag/") })
+    }
+
+    @Test
+    fun `a GitHub rate limit still lets Eden sources be checked`() = runTest {
+        val gitHubIds = (1..3).map { addSource("r$it") }
+        val edenId = addEden("eden")
+        val gitHubCalls = AtomicInteger()
+
+        refresh { host, _, _, _ ->
+            if (host == RepoHost.GITHUB) {
+                gitHubCalls.incrementAndGet()
+                CheckResult.Failure(CheckError.RateLimited(resetAtMillis = 9_000))
+            } else {
+                success("v0.2.1")
+            }
+        }()
+
+        assertEquals(1, gitHubCalls.get())
+        gitHubIds.forEach { assertEquals(PanelErrorKind.RATE_LIMITED, db.panel(it)!!.errorKind) }
+        assertEquals("v0.2.1", db.panel(edenId)!!.latestTag)
+        assertNull(db.panel(edenId)!!.errorKind)
+    }
+
+    @Test
+    fun `an Eden rate limit still lets GitHub sources be checked`() = runTest {
+        val edenIds = listOf(addEden("a"), addEden("b"))
+        val gitHubId = addSource("app")
+        val edenCalls = AtomicInteger()
+
+        refresh { host, _, _, _ ->
+            if (host == RepoHost.EDEN) {
+                edenCalls.incrementAndGet()
+                CheckResult.Failure(CheckError.RateLimited(resetAtMillis = null))
+            } else {
+                success("v2")
+            }
+        }()
+
+        assertEquals(1, edenCalls.get())
+        edenIds.forEach { assertEquals(PanelErrorKind.RATE_LIMITED, db.panel(it)!!.errorKind) }
+        assertEquals("v2", db.panel(gitHubId)!!.latestTag)
+        assertNull(db.panel(gitHubId)!!.errorKind)
+    }
+
+    @Test
+    fun `server unreachable keeps the last known version and is stored`() = runTest {
+        val id = addEden("eden")
+        var result: CheckResult = success("v0.2.1", "Eden-Android-v0.2.1-standard.apk")
+        val useCase = refresh { _, _, _, _ -> result }
+        useCase()
+
+        result = CheckResult.Failure(CheckError.ServerUnreachable)
+        useCase()
+
+        val panel = db.panel(id)!!
+        assertEquals("v0.2.1", panel.latestTag)
+        assertEquals(PanelErrorKind.SERVER_UNREACHABLE, panel.errorKind)
+        assertEquals(listOf("Eden-Android-v0.2.1-standard.apk"), db.assetsOf(id).map { it.name })
+    }
+
+    @Test
+    fun `a source on an unknown host is never sent to any checker`() = runTest {
+        val id = addSource("app")
+        db.updateSource(db.getById(id)!!.copy(host = "codeberg.org"), repoChanged = false)
+
+        refresh()()
+
+        assertEquals(emptyList<String>(), calls)
+        assertEquals(PanelErrorKind.UNKNOWN, db.panel(id)!!.errorKind)
     }
 }

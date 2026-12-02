@@ -50,15 +50,21 @@ class ApkSelectorTest {
     }
 
     @Test
-    fun `first APK is the last resort`() {
-        assertEquals("first.apk", select(listOf("riscv64"), "notes.txt", "first.apk", "second.apk"))
+    fun `no APK fits when none matches the ABI or says universal`() {
+        assertNull(select(listOf("riscv64"), "notes.txt", "first.apk", "second.apk"))
+        assertNull(select(listOf("arm64-v8a"), "app.apk"))
     }
 
     @Test
     fun `non-APK assets are ignored`() {
+        assertNull(select(listOf("arm64-v8a"), "source-arm64-v8a.zip", "app-arm64-v8a.apk.sha256", "app.APK"))
         assertEquals(
-            "app.APK",
-            select(listOf("arm64-v8a"), "source-arm64-v8a.zip", "app-arm64-v8a.apk.sha256", "app.APK"),
+            "app-universal.APK",
+            select(listOf("arm64-v8a"), "source-arm64-v8a.zip", "app-arm64-v8a.apk.sha256", "app-universal.APK"),
+        )
+        assertEquals(
+            listOf("app.APK"),
+            candidates(false, "source-arm64-v8a.zip", "app-arm64-v8a.apk.sha256", "app.APK"),
         )
     }
 
@@ -78,6 +84,37 @@ class ApkSelectorTest {
             candidates(false, "driver.zip", "app-universal.apk", "app-arm64-v8a.apk"),
         )
         assertEquals(emptyList<String>(), candidates(false, "driver.zip"))
+    }
+
+    @Test
+    fun `non-drivers source with a universal APK gets only that one`() {
+        assertEquals(listOf("app-universal.apk"), candidates(false, "app-x86_64.apk", "app-universal.apk"))
+    }
+
+    @Test
+    fun `Eden's four APKs on an arm64 device are all offered in order`() {
+        val eden = arrayOf(
+            "Eden-Android-v0.2.1-chromeos.apk",
+            "Eden-Android-v0.2.1-legacy.apk",
+            "Eden-Android-v0.2.1-optimized.apk",
+            "Eden-Android-v0.2.1-standard.apk",
+        )
+        assertEquals(eden.toList(), candidates(false, *eden, "Eden-Windows-v0.2.1-amd64-msvc-standard.zip"))
+    }
+
+    @Test
+    fun `a single APK is offered on its own`() {
+        assertEquals(listOf("app.apk"), candidates(false, "app.apk"))
+    }
+
+    @Test
+    fun `ZIPs are still ignored without the Drivers tag when several APKs are offered`() {
+        assertEquals(listOf("a.apk", "b.apk"), candidates(false, "a.apk", "extras.zip", "b.apk"))
+    }
+
+    @Test
+    fun `two unlabelled GitHub APKs are both offered`() {
+        assertEquals(listOf("app-full.apk", "app-lite.apk"), candidates(false, "app-full.apk", "app-lite.apk"))
     }
 
     @Test

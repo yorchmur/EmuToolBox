@@ -10,9 +10,10 @@ import com.emutoolbox.data.account.TokenStore
 import com.emutoolbox.data.db.AppDatabase
 import com.emutoolbox.data.db.PanelDao
 import com.emutoolbox.data.db.SourceDao
+import com.emutoolbox.data.network.ForgejoApi
 import com.emutoolbox.data.network.GitHubApi
 import com.emutoolbox.data.network.GitHubDeviceFlowApi
-import com.emutoolbox.data.network.GitHubReleaseChecker
+import com.emutoolbox.data.network.RoutingReleaseChecker
 import com.emutoolbox.details.DownloadStatusSource
 import com.emutoolbox.details.Downloader
 import com.emutoolbox.details.SystemDownloadService
@@ -65,14 +66,24 @@ annotation class GitHubClientId
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
     private const val USER_AGENT = "EmuToolBox/${BuildConfig.VERSION_NAME}"
-    private const val CACHE_DIR = "github-http"
-    private const val CACHE_BYTES = 10L * 1024 * 1024
+    internal const val GITHUB_CACHE_DIR = "github-http"
+    private const val GITHUB_CACHE_BYTES = 10L * 1024 * 1024
+    internal const val EDEN_CACHE_DIR = "eden-http"
+    private const val EDEN_CACHE_BYTES = 5L * 1024 * 1024
 
     @Provides
     @Singleton
     fun gitHubApi(@ApplicationContext context: Context, credentials: GitHubCredentials): GitHubApi {
-        val cache = Cache(File(context.cacheDir, CACHE_DIR), CACHE_BYTES)
+        val cache = Cache(File(context.cacheDir, GITHUB_CACHE_DIR), GITHUB_CACHE_BYTES)
         return GitHubApi.create(GitHubApi.BASE_URL, GitHubApi.okHttpClient(USER_AGENT, cache, credentials))
+    }
+
+    /** Its own client and cache directory: no GitHub credentials, and untouched by account changes. */
+    @Provides
+    @Singleton
+    fun forgejoApi(@ApplicationContext context: Context): ForgejoApi {
+        val cache = Cache(File(context.cacheDir, EDEN_CACHE_DIR), EDEN_CACHE_BYTES)
+        return ForgejoApi.create(ForgejoApi.BASE_URL, ForgejoApi.okHttpClient(USER_AGENT, cache))
     }
 
     @Provides
@@ -113,7 +124,7 @@ object PlatformModule {
 @InstallIn(SingletonComponent::class)
 abstract class ServicesModule {
     @Binds
-    abstract fun releaseChecker(impl: GitHubReleaseChecker): ReleaseChecker
+    abstract fun releaseChecker(impl: RoutingReleaseChecker): ReleaseChecker
 
     @Binds
     abstract fun downloader(impl: SystemDownloadService): Downloader

@@ -13,19 +13,26 @@ data class SourceEntity(
     val name: String,
     val owner: String,
     val repo: String,
-    /** Normalised `https://github.com/<owner>/<repo>`. */
+    /** Normalised `https://<host>/<owner>/<repo>`. */
     val url: String,
-    /** `lowercase(owner/repo)`; unique so duplicates are rejected by the database too. */
+    /**
+     * `lowercase(owner/repo)` on GitHub, `lowercase(host/owner/repo)` elsewhere (see `repoKeyOf`); unique so
+     * duplicates are rejected by the database too.
+     */
     val repoKey: String,
     val createdAt: Long,
     /** Normalised tags joined with `,` (see `encodeTags`); empty when the source has none. */
     @ColumnInfo(defaultValue = "") val tags: String = "",
     /** When true, Refresh takes the newest release even if it is a pre-release; drafts never count. */
     @ColumnInfo(defaultValue = "0") val includePrereleases: Boolean = false,
+    /** The `RepoHost.domain` the source lives on; sources saved before hosts existed are GitHub sources. */
+    @ColumnInfo(defaultValue = "github.com") val host: String = "github.com",
 )
 
 /** Error kinds stored in [PanelEntity.errorKind] by name; append only. */
-enum class PanelErrorKind { NO_NETWORK, NOT_FOUND, NO_RELEASES, RATE_LIMITED, UNKNOWN, ONLY_PRERELEASES }
+enum class PanelErrorKind {
+    NO_NETWORK, NOT_FOUND, NO_RELEASES, RATE_LIMITED, UNKNOWN, ONLY_PRERELEASES, SERVER_UNREACHABLE,
+}
 
 /** Exists once a refresh has run for its source; removed with the source. */
 @Entity(
@@ -76,6 +83,8 @@ data class PanelWithSource(
     @ColumnInfo(name = "name") val name: String,
     @ColumnInfo(name = "url") val url: String,
     @ColumnInfo(name = "tags") val tags: String,
+    /** The source's `RepoHost.domain`, so failure reasons can name the right server. */
+    @ColumnInfo(name = "host") val host: String = "github.com",
 )
 
 data class PendingDownload(

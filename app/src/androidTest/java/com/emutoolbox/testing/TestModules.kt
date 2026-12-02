@@ -46,15 +46,12 @@ object InMemoryDatabaseModule {
 @TestInstallIn(components = [SingletonComponent::class], replaces = [ServicesModule::class])
 object FakeServicesModule {
     @Provides
-    fun releaseChecker(): ReleaseChecker = ReleaseChecker { owner, repo, _ ->
-        CheckResult.Success(Release("v1", "https://github.com/$owner/$repo/releases/tag/v1", emptyList()))
+    fun releaseChecker(): ReleaseChecker = ReleaseChecker { host, owner, repo, _ ->
+        CheckResult.Success(Release("v1", "https://${host.domain}/$owner/$repo/releases/tag/v1", emptyList()))
     }
 
     @Provides
-    fun downloader(): Downloader = object : Downloader {
-        override suspend fun exists(fileName: String) = false
-        override suspend fun enqueue(url: String, fileName: String, title: String) = 1L
-    }
+    fun downloader(): Downloader = FakeDownloads
 
     @Provides
     fun downloadStatusSource(): DownloadStatusSource = DownloadStatusSource { DownloadStatus.IN_PROGRESS }
@@ -92,5 +89,17 @@ object InMemoryAccountModule {
             return true
         }
         override fun clear() { stored = null }
+    }
+}
+
+/** The downloads instrumented tests "start": recorded as `url to fileName`, never handed to the system. */
+object FakeDownloads : Downloader {
+    val enqueued = java.util.concurrent.CopyOnWriteArrayList<Pair<String, String>>()
+
+    override suspend fun exists(fileName: String) = false
+
+    override suspend fun enqueue(url: String, fileName: String, title: String): Long {
+        enqueued += url to fileName
+        return enqueued.size.toLong()
     }
 }

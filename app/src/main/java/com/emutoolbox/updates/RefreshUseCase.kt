@@ -8,6 +8,7 @@ import com.emutoolbox.data.db.SourceEntity
 import com.emutoolbox.domain.CheckError
 import com.emutoolbox.domain.CheckResult
 import com.emutoolbox.domain.ReleaseChecker
+import com.emutoolbox.domain.RepoHost
 import com.emutoolbox.domain.isApk
 import com.emutoolbox.domain.isZip
 import kotlinx.coroutines.CancellationException
@@ -21,15 +22,15 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.time.Clock
-import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
  * Reconciles panels with the source list and checks every source's latest release.
  * Checks run concurrently (at most [PARALLELISM] requests in flight) and each result is written
- * as soon as it arrives. Once GitHub reports a rate limit, the sources not yet checked are marked
- * rate limited without calling the API.
+ * as soon as it arrives. Once a host reports a rate limit, the sources on that host not yet checked are marked
+ * rate limited without calling its API; sources on other hosts are still checked.
  */
 @Singleton
 class RefreshUseCase @Inject constructor(
@@ -58,14 +59,20 @@ class RefreshUseCase @Inject constructor(
     }
 
     private suspend fun checkAll(sources: List<SourceEntity>) = coroutineScope {
-        val rateLimit = AtomicReference<CheckError.RateLimited?>(null)
+        // Per host: one host's limit says nothing about another's.
+        val rateLimits = ConcurrentHashMap<RepoHost, CheckError.RateLimited>()
         val permits = Semaphore(PARALLELISM)
         sources.map { source ->
             async {
                 permits.withPermit {
-                    val result = rateLimit.get()?.let { CheckResult.Failure(it) } ?: checkIsolated(source)
+                    val host = RepoHost.fromDomain(source.host)
+                    val result = when {
+                        // Never send a source's owner and repo to a host it was not saved with.
+                        host == null -> CheckResult.Failure(CheckError.Unknown(null))
+                        else -> rateLimits[host]?.let { CheckResult.Failure(it) } ?: checkIsolated(host, source)
+                    }
                     val error = (result as? CheckResult.Failure)?.error
-                    if (error is CheckError.RateLimited) rateLimit.compareAndSet(null, error)
+                    if (host != null && error is CheckError.RateLimited) rateLimits.putIfAbsent(host, error)
                     record(source, result)
                 }
             }
@@ -73,8 +80,8 @@ class RefreshUseCase @Inject constructor(
     }
 
     /** An unexpected error fails only this source, instead of cancelling the others' checks. */
-    private suspend fun checkIsolated(source: SourceEntity): CheckResult = try {
-        checker.check(source.owner, source.repo, source.includePrereleases)
+    private suspend fun checkIsolated(host: RepoHost, source: SourceEntity): CheckResult = try {
+        checker.check(host, source.owner, source.repo, source.includePrereleases)
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
@@ -112,6 +119,7 @@ class RefreshUseCase @Inject constructor(
 
     private fun CheckError.kind(): PanelErrorKind = when (this) {
         CheckError.NoNetwork -> PanelErrorKind.NO_NETWORK
+        CheckError.ServerUnreachable -> PanelErrorKind.SERVER_UNREACHABLE
         CheckError.NotFound -> PanelErrorKind.NOT_FOUND
         CheckError.NoReleases -> PanelErrorKind.NO_RELEASES
         CheckError.OnlyPreReleases -> PanelErrorKind.ONLY_PRERELEASES

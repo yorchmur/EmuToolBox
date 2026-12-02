@@ -7,6 +7,7 @@ import com.emutoolbox.data.db.PanelDao
 import com.emutoolbox.data.db.PanelErrorKind
 import com.emutoolbox.data.db.PanelWithSource
 import com.emutoolbox.domain.CheckError
+import com.emutoolbox.domain.RepoHost
 import com.emutoolbox.domain.decodeTags
 import com.emutoolbox.domain.hasTag
 import com.emutoolbox.domain.isUpdateAvailable
@@ -28,6 +29,8 @@ data class PanelUi(
     /** The last check's failure, if it failed; the last known release is still shown. */
     val failure: CheckError?,
     val tags: List<String> = emptyList(),
+    /** Where the source lives; failure reasons that name a server use it. */
+    val host: RepoHost = RepoHost.GITHUB,
 )
 
 data class AppsUiState(
@@ -121,6 +124,7 @@ fun PanelWithSource.toUi(): PanelUi = PanelUi(
     failure = when (panel.errorKind) {
         null -> null
         PanelErrorKind.NO_NETWORK -> CheckError.NoNetwork
+        PanelErrorKind.SERVER_UNREACHABLE -> CheckError.ServerUnreachable
         PanelErrorKind.NOT_FOUND -> CheckError.NotFound
         PanelErrorKind.NO_RELEASES -> CheckError.NoReleases
         PanelErrorKind.ONLY_PRERELEASES -> CheckError.OnlyPreReleases
@@ -128,4 +132,5 @@ fun PanelWithSource.toUi(): PanelUi = PanelUi(
         PanelErrorKind.UNKNOWN -> CheckError.Unknown(panel.errorDetail?.toIntOrNull())
     },
     tags = decodeTags(tags),
+    host = RepoHost.fromDomain(host) ?: RepoHost.GITHUB,
 )

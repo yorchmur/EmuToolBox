@@ -14,7 +14,7 @@
     <string name="settings_add">Add</string>
     <string name="settings_column_name">Name</string>
     <string name="settings_column_source">Source</string>
-    <string name="settings_empty">No sources yet. Tap Add to watch a GitHub repository.</string>
+    <string name="settings_empty">No sources yet. Tap Add to watch a repository.</string>
     <string name="settings_edit_source">Edit %1$s</string>
     <string name="settings_delete_source">Delete %1$s</string>
     <string name="settings_delete_title">Delete source?</string>
@@ -77,10 +77,10 @@
     <string name="add_source_title">Add a new source</string>
     <string name="add_source_name">Name</string>
     <string name="add_source_source">Source</string>
-    <string name="add_source_source_hint">https://github.com/owner/repo</string>
+    <string name="add_source_source_hint">https://github.com/owner/repo or https://git.eden-emu.dev/owner/repo</string>
     <string name="add_source_accept">Accept</string>
     <string name="add_source_cancel">Cancel</string>
-    <string name="add_source_error_invalid">Enter an https GitHub repository URL, such as https://github.com/owner/repo</string>
+    <string name="add_source_error_invalid">Enter an https repository URL on github.com or git.eden-emu.dev, such as https://github.com/owner/repo</string>
     <string name="add_source_error_duplicate">This repository is already in the list</string>
     <string name="add_source_tags">Tags</string>
     <string name="add_source_tags_hint">Separate tags with commas. The tag \"Drivers\" allows ZIP downloads.</string>
@@ -118,8 +118,11 @@
     <string name="reason_not_found">repository not found</string>
     <string name="reason_no_releases">no releases</string>
     <string name="reason_only_prereleases">only pre-releases (turn on Include pre-releases in Settings)</string>
-    <string name="reason_rate_limited">GitHub limit reached</string>
-    <string name="reason_rate_limited_until">GitHub limit reached, try again after %1$s</string>
+    <!-- %1$s is the host's name, such as GitHub or git.eden-emu.dev. -->
+    <string name="reason_rate_limited">%1$s limit reached</string>
+    <string name="reason_rate_limited_until">%1$s limit reached, try again after %2$s</string>
+    <!-- %1$s is the server, such as git.eden-emu.dev. -->
+    <string name="reason_server_unreachable">Couldn\'t reach %1$s</string>
     <string name="reason_unknown">unexpected error</string>
     <string name="reason_unknown_code">unexpected error (HTTP %1$d)</string>
 

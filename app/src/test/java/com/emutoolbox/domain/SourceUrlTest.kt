@@ -4,18 +4,20 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-class GitHubSourceTest {
+class SourceUrlTest {
 
-    private fun assertParses(input: String, owner: String, repo: String) {
-        val parsed = parseGitHubSource(input)
-        assertEquals(input, GitHubRepo(owner, repo), parsed)
+    private fun assertParses(input: String, owner: String, repo: String, host: RepoHost = RepoHost.GITHUB) {
+        val parsed = parseSourceUrl(input)
+        assertEquals(input, RepoRef(host, owner, repo), parsed)
     }
 
-    private fun assertRejected(input: String) = assertNull(input, parseGitHubSource(input))
+    private fun assertEden(input: String, owner: String, repo: String) = assertParses(input, owner, repo, RepoHost.EDEN)
+
+    private fun assertRejected(input: String) = assertNull(input, parseSourceUrl(input))
 
     @Test
     fun `valid URL with trailing slash is normalised`() {
-        val parsed = parseGitHubSource("https://github.com/hrydgard/ppsspp/")
+        val parsed = parseSourceUrl("https://github.com/hrydgard/ppsspp/")
         assertEquals("https://github.com/hrydgard/ppsspp", parsed?.url)
     }
 
@@ -34,8 +36,8 @@ class GitHubSourceTest {
 
     @Test
     fun `host and scheme match ignoring case, path casing is preserved`() {
-        val parsed = parseGitHubSource("HTTPS://GitHub.COM/HRYDGARD/PPSSPP")
-        assertEquals(GitHubRepo("HRYDGARD", "PPSSPP"), parsed)
+        val parsed = parseSourceUrl("HTTPS://GitHub.COM/HRYDGARD/PPSSPP")
+        assertEquals(RepoRef(RepoHost.GITHUB, "HRYDGARD", "PPSSPP"), parsed)
         assertEquals("https://github.com/HRYDGARD/PPSSPP", parsed?.url)
         assertEquals("hrydgard/ppsspp", parsed?.repoKey)
     }
@@ -66,7 +68,7 @@ class GitHubSourceTest {
 
     @Test
     fun `releases page suffixes are accepted and dropped`() {
-        val parsed = parseGitHubSource("https://github.com/sassiestrhihno/boxshelf-beta/releases")
+        val parsed = parseSourceUrl("https://github.com/sassiestrhihno/boxshelf-beta/releases")
         assertEquals("https://github.com/sassiestrhihno/boxshelf-beta", parsed?.url)
         assertParses(
             "https://github.com/sassiestrhihno/boxshelf-beta/releases/tag/v1.82.0-beta.8",
@@ -160,5 +162,85 @@ class GitHubSourceTest {
         assertRejected("   ")
         assertRejected("not a url")
         assertRejected("https://")
+    }
+
+    // git.eden-emu.dev
+
+    @Test
+    fun `Eden base URL is accepted and normalised`() {
+        val parsed = parseSourceUrl("https://git.eden-emu.dev/eden-emu/eden/")
+        assertEquals(RepoRef(RepoHost.EDEN, "eden-emu", "eden"), parsed)
+        assertEquals("https://git.eden-emu.dev/eden-emu/eden", parsed?.url)
+        assertEden("https://git.eden-emu.dev/eden-emu/eden", "eden-emu", "eden")
+        assertEden("https://git.eden-emu.dev/eden-emu/eden.git", "eden-emu", "eden")
+        assertEden("https://git.eden-emu.dev/eden-emu/eden.git/", "eden-emu", "eden")
+    }
+
+    @Test
+    fun `Eden page suffixes are accepted and dropped`() {
+        assertEden("https://git.eden-emu.dev/eden-emu/eden/releases", "eden-emu", "eden")
+        assertEden("https://git.eden-emu.dev/eden-emu/eden/releases/", "eden-emu", "eden")
+        assertEden("https://git.eden-emu.dev/eden-emu/eden/releases/latest", "eden-emu", "eden")
+        assertEden("https://git.eden-emu.dev/eden-emu/eden/releases/tag/v0.2.1", "eden-emu", "eden")
+        assertEden("https://git.eden-emu.dev/eden-emu/eden/src/branch/master", "eden-emu", "eden")
+        assertEden("https://git.eden-emu.dev/eden-emu/eden/src/branch/feature/x/", "eden-emu", "eden")
+    }
+
+    @Test
+    fun `Eden nightly releases page is normalised`() {
+        assertEquals(
+            "https://git.eden-emu.dev/eden-ci/nightly",
+            parseSourceUrl("https://git.eden-emu.dev/eden-ci/nightly/releases")?.url,
+        )
+    }
+
+    @Test
+    fun `Eden host matches ignoring case`() {
+        val parsed = parseSourceUrl("https://GIT.EDEN-EMU.DEV/eden-emu/eden.git")
+        assertEquals(RepoRef(RepoHost.EDEN, "eden-emu", "eden"), parsed)
+        assertEquals("https://git.eden-emu.dev/eden-emu/eden", parsed?.url)
+    }
+
+    @Test
+    fun `Eden URLs that break the rules are rejected`() {
+        assertRejected("http://git.eden-emu.dev/eden-emu/eden")
+        assertRejected("https://git.eden-emu.dev:8443/a/b")
+        assertRejected("https://user@git.eden-emu.dev/a/b")
+        assertRejected("https://git.eden-emu.dev/a/b?tab=releases")
+        assertRejected("https://git.eden-emu.dev/a/b#readme")
+        assertRejected("https://git.eden-emu.dev/a")
+        assertRejected("https://git.eden-emu.dev/a/b.git/releases")
+        assertRejected("https://git.eden-emu.dev/a/b/src")
+        assertRejected("https://git.eden-emu.dev/a/b/src/branch")
+        assertRejected("https://git.eden-emu.dev/a/b/src/commit/abc")
+    }
+
+    @Test
+    fun `hosts outside the allow-list are rejected`() {
+        assertRejected("https://codeberg.org/a/b")
+        assertRejected("https://eden-emu.dev/a/b")
+        assertRejected("https://stable.eden-emu.dev/a/b")
+        assertRejected("https://git.eden-emu.dev.evil.example/a/b")
+    }
+
+    @Test
+    fun `a page suffix of one host is rejected on the other`() {
+        assertRejected("https://git.eden-emu.dev/a/b/tree/main")
+        assertRejected("https://github.com/a/b/src/branch/main")
+    }
+
+    @Test
+    fun `repoKey is unchanged for GitHub and host-prefixed for Eden`() {
+        assertEquals("hrydgard/ppsspp", parseSourceUrl("https://github.com/HRYDGARD/PPSSPP")?.repoKey)
+        assertEquals("git.eden-emu.dev/eden-emu/eden", parseSourceUrl("https://git.eden-emu.dev/Eden-Emu/Eden")?.repoKey)
+        assertEquals("a/b", repoKeyOf(RepoHost.GITHUB, "A", "B"))
+        assertEquals("git.eden-emu.dev/a/b", repoKeyOf(RepoHost.EDEN, "A", "B"))
+    }
+
+    @Test
+    fun `README example URLs parse`() {
+        assertEquals("https://github.com/hrydgard/ppsspp", parseSourceUrl("https://github.com/hrydgard/ppsspp")?.url)
+        assertEquals("https://git.eden-emu.dev/eden-emu/eden", parseSourceUrl("https://git.eden-emu.dev/eden-emu/eden")?.url)
+        assertEquals("https://git.eden-emu.dev/eden-ci/nightly", parseSourceUrl("https://git.eden-emu.dev/eden-ci/nightly")?.url)
     }
 }

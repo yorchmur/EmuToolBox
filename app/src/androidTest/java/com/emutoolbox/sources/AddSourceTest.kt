@@ -99,7 +99,7 @@ class AddSourceTest {
         accept.performClick()
 
         composeRule.onNodeWithText(
-            "Enter an https GitHub repository URL, such as https://github.com/owner/repo",
+            "Enter an https repository URL on github.com or git.eden-emu.dev, such as https://github.com/owner/repo",
         ).assertIsDisplayed()
         composeRule.onNodeWithText("Add a new source").assertIsDisplayed()
         assertTrue(savedNames().isEmpty())
@@ -127,7 +127,7 @@ class AddSourceTest {
         composeRule.onNodeWithText("Cancel").performClick()
 
         composeRule.onNodeWithText("Add a new source").assertDoesNotExist()
-        composeRule.onNodeWithText("No sources yet. Tap Add to watch a GitHub repository.").assertIsDisplayed()
+        composeRule.onNodeWithText("No sources yet. Tap Add to watch a repository.").assertIsDisplayed()
         assertTrue(savedNames().isEmpty())
     }
 
@@ -271,5 +271,44 @@ class AddSourceTest {
         composeRule.activityRule.scenario.recreate()
 
         prereleasesSwitch.performScrollTo().assertIsOn()
+    }
+
+    @Test
+    fun edenUrlIsAcceptedAndSavedNormalised() {
+        openAddScreen()
+        nameField.performTextInput("Eden Nightly")
+        sourceField.performTextInput("https://git.eden-emu.dev/eden-ci/nightly/releases")
+
+        accept.performClick()
+
+        composeRule.onNodeWithText("Add a new source").assertDoesNotExist()
+        val saved = runBlocking { repository.observeSources().first().single() }
+        assertEquals("Eden Nightly", saved.name)
+        assertEquals("https://git.eden-emu.dev/eden-ci/nightly", saved.url)
+        assertEquals("git.eden-emu.dev", saved.host)
+    }
+
+    @Test
+    fun invalidUrlErrorNamesBothHosts() {
+        openAddScreen()
+        nameField.performTextInput("GitLab")
+        sourceField.performTextInput("https://gitlab.com/a/b")
+
+        accept.performClick()
+
+        composeRule.onNodeWithText(
+            "Enter an https repository URL on github.com or git.eden-emu.dev, such as https://github.com/owner/repo",
+        ).assertIsDisplayed()
+        assertTrue(savedNames().isEmpty())
+    }
+
+    @Test
+    fun sourceHintNamesBothHosts() {
+        openAddScreen()
+
+        // The placeholder shows while the empty field has focus.
+        sourceField.performClick()
+
+        sourceField.assertTextContains("https://github.com/owner/repo or https://git.eden-emu.dev/owner/repo")
     }
 }

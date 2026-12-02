@@ -220,6 +220,65 @@ class DetailsViewModelTest {
         assertEquals("v1.18", db.panel(id)!!.previousTag)
     }
 
+    private val edenApks = listOf("chromeos", "legacy", "optimized", "standard").map {
+        ReleaseAsset("Eden-Android-v0.2.1-$it.apk", "https://stable.eden-emu.dev/v0.2.1/Eden-Android-v0.2.1-$it.apk")
+    }
+
+    private fun ReleaseAsset.asPair() = name to downloadUrl
+
+    @Test
+    fun `non-drivers source with several unlabelled APKs offers a choice in asset order`() = runTest {
+        val id = source(release, *edenApks.map { it.asPair() }.toTypedArray(), "Eden-Windows.zip" to "https://dl/w.zip")
+        val vm = viewModel(id)
+        observe(vm)
+
+        assertEquals(DownloadAvailability.Choose(edenApks), vm.uiState.value.download)
+        assertFalse(vm.uiState.value.pickerOpen)
+    }
+
+    @Test
+    fun `opening the APK list starts nothing`() = runTest {
+        val id = source(release, *edenApks.map { it.asPair() }.toTypedArray())
+        val vm = viewModel(id)
+        observe(vm)
+
+        vm.download()
+
+        assertTrue(vm.uiState.value.pickerOpen)
+        assertEquals(emptyList<Pair<String, String>>(), downloader.enqueued)
+        assertNull(db.panel(id)!!.pendingDownloadId)
+    }
+
+    @Test
+    fun `choosing an APK from the list enqueues it`() = runTest {
+        val id = source(release, *edenApks.map { it.asPair() }.toTypedArray())
+        val vm = viewModel(id)
+        observe(vm)
+        vm.download()
+
+        vm.download(edenApks[3])
+
+        assertFalse(vm.uiState.value.pickerOpen)
+        assertEquals(listOf(edenApks[3].downloadUrl to "Eden-Android-v0.2.1-standard.apk"), downloader.enqueued)
+        assertEquals(DownloadMessage.Started("Eden-Android-v0.2.1-standard.apk"), vm.uiState.value.downloadMessage)
+        assertEquals("v1.19", db.panel(id)!!.pendingTag)
+    }
+
+    @Test
+    fun `dismissing the APK list leaves the previous version unchanged`() = runTest {
+        val id = source({ release(it).copy(previousTag = "v1.18") }, *edenApks.map { it.asPair() }.toTypedArray())
+        val vm = viewModel(id)
+        observe(vm)
+        vm.download()
+
+        vm.dismissPicker()
+
+        assertFalse(vm.uiState.value.pickerOpen)
+        assertEquals(emptyList<Pair<String, String>>(), downloader.enqueued)
+        assertNull(db.panel(id)!!.pendingDownloadId)
+        assertEquals("v1.18", db.panel(id)!!.previousTag)
+    }
+
     @Test
     fun `open list survives a rebuilt ViewModel`() = runTest {
         val id = source(release, zipA7.pair(), zipA6.pair(), tags = "Drivers")
@@ -314,10 +373,27 @@ class DetailsViewModelTest {
         val vm = viewModel(id)
         observe(vm)
 
+        // Never offered: "Download" is disabled because no downloadable file is left.
+        assertEquals(DownloadAvailability.NoFile(isDrivers = false), vm.uiState.value.download)
         vm.download()
 
-        assertEquals(DownloadMessage.Failed, vm.uiState.value.downloadMessage)
+        assertNull(vm.uiState.value.downloadMessage)
         assertEquals(emptyList<Pair<String, String>>(), downloader.enqueued)
+    }
+
+    @Test
+    fun `non-https asset is skipped when an https one is left`() = runTest {
+        val id = source(release, "app-full.apk" to "http://dl/full", "app-lite.apk" to "https://dl/lite")
+        val vm = viewModel(id)
+        observe(vm)
+
+        assertEquals(
+            DownloadAvailability.Available(ReleaseAsset("app-lite.apk", "https://dl/lite")),
+            vm.uiState.value.download,
+        )
+        vm.download()
+
+        assertEquals(listOf("https://dl/lite" to "app-lite.apk"), downloader.enqueued)
     }
 
     @Test

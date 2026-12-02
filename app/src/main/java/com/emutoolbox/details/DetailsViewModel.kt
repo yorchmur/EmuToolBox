@@ -78,7 +78,9 @@ class DetailsViewModel @Inject constructor(
         if (row == null) return@combine DetailsUiState(isLoaded = true) to pickerOpen
         val panel = row.panel
         val isDrivers = isDriversSource(decodeTags(row.tags))
-        val candidates = downloadCandidates(assets.map { ReleaseAsset(it.name, it.downloadUrl) }, isDrivers, supportedAbis)
+        // Only https files are ever downloaded, so others are never offered.
+        val downloadable = assets.filter { isHttps(it.downloadUrl) }.map { ReleaseAsset(it.name, it.downloadUrl) }
+        val candidates = downloadCandidates(downloadable, isDrivers, supportedAbis)
         val download = when {
             panel.latestTag == null -> DownloadAvailability.NoRelease
             candidates.isEmpty() -> DownloadAvailability.NoFile(isDrivers)

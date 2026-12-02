@@ -69,6 +69,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.emutoolbox.R
 import com.emutoolbox.domain.CheckError
+import com.emutoolbox.domain.RepoHost
 import com.emutoolbox.ui.theme.GameBoy
 import com.emutoolbox.ui.theme.PrimaryActionButton
 import java.time.Instant
@@ -403,7 +404,7 @@ private fun Panel(panel: PanelUi, onOpenDetails: () -> Unit) {
                 if (panel.status != PanelStatus.NOT_CHECKED || panel.failure == null) {
                     StatusSign(panel.status)
                 }
-                panel.failure?.let { FailureSign(it) }
+                panel.failure?.let { FailureSign(it, panel.host) }
             }
             PrimaryActionButton(onClick = onOpenDetails, modifier = Modifier.padding(start = 12.dp)) {
                 Text(stringResource(R.string.apps_details))
@@ -426,15 +427,16 @@ private fun StatusSign(status: PanelStatus) {
 }
 
 @Composable
-private fun FailureSign(error: CheckError) {
+private fun FailureSign(error: CheckError, host: RepoHost) {
     val reason = when (error) {
         CheckError.NoNetwork -> stringResource(R.string.reason_no_network)
+        CheckError.ServerUnreachable -> stringResource(R.string.reason_server_unreachable, host.domain)
         CheckError.NotFound -> stringResource(R.string.reason_not_found)
         CheckError.NoReleases -> stringResource(R.string.reason_no_releases)
         CheckError.OnlyPreReleases -> stringResource(R.string.reason_only_prereleases)
         is CheckError.RateLimited -> error.resetAtMillis
-            ?.let { stringResource(R.string.reason_rate_limited_until, formatTime(it)) }
-            ?: stringResource(R.string.reason_rate_limited)
+            ?.let { stringResource(R.string.reason_rate_limited_until, host.displayName, formatTime(it)) }
+            ?: stringResource(R.string.reason_rate_limited, host.displayName)
         is CheckError.Unknown -> error.httpCode
             ?.let { stringResource(R.string.reason_unknown_code, it) }
             ?: stringResource(R.string.reason_unknown)

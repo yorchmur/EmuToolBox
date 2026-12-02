@@ -21,8 +21,8 @@ private fun containsToken(name: String, alias: String): Boolean {
 }
 
 /**
- * Picks the APK to download: the one matching the device's primary ABI, else one marked
- * `universal`, else the first APK. Non-APK assets are ignored; returns null when there is no APK.
+ * Picks the APK that fits the device: the one matching its primary ABI, else one marked `universal`.
+ * Non-APK assets are ignored; returns null when no APK fits, including when there is no APK at all.
  */
 fun selectApk(assets: List<ReleaseAsset>, supportedAbis: List<String>): ReleaseAsset? {
     val apks = assets.filter { isApk(it.name) }
@@ -35,17 +35,19 @@ fun selectApk(assets: List<ReleaseAsset>, supportedAbis: List<String>): ReleaseA
             aliases.any { containsToken(name, it) }
         }?.let { return it }
     }
-    return apks.firstOrNull { it.name.contains("universal", ignoreCase = true) } ?: apks.first()
+    return apks.firstOrNull { it.name.contains("universal", ignoreCase = true) }
 }
 
 /**
- * The assets "Download" may offer. A drivers source gets every APK and ZIP in [assets] order;
- * any other source gets at most the one APK [selectApk] picks.
+ * The assets "Download" may offer. A drivers source gets every APK and ZIP in [assets] order. Any other
+ * source gets the one APK [selectApk] picks or, when none fits the device, every APK in [assets] order,
+ * so the user chooses instead of the app guessing.
  */
 fun downloadCandidates(
     assets: List<ReleaseAsset>,
     isDrivers: Boolean,
     supportedAbis: List<String>,
-): List<ReleaseAsset> =
-    if (isDrivers) assets.filter { isApk(it.name) || isZip(it.name) }
-    else listOfNotNull(selectApk(assets, supportedAbis))
+): List<ReleaseAsset> = when {
+    isDrivers -> assets.filter { isApk(it.name) || isZip(it.name) }
+    else -> selectApk(assets, supportedAbis)?.let { listOf(it) } ?: assets.filter { isApk(it.name) }
+}

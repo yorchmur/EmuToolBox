@@ -4,6 +4,7 @@ import com.emutoolbox.domain.CheckError
 import com.emutoolbox.domain.CheckResult
 import com.emutoolbox.domain.Release
 import com.emutoolbox.domain.ReleaseAsset
+import com.emutoolbox.domain.RepoHost
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -59,7 +60,7 @@ class GitHubReleaseCheckerTest {
     fun `200 returns the latest release`() = runTest {
         server.enqueue(json(200, releaseJson))
 
-        val result = checker.check("hrydgard", "ppsspp", includePrereleases = false)
+        val result = checker.check(RepoHost.GITHUB, "hrydgard", "ppsspp", includePrereleases = false)
 
         assertEquals(
             CheckResult.Success(
@@ -84,7 +85,7 @@ class GitHubReleaseCheckerTest {
         server.enqueue(json(404, """{"message":"Not Found"}"""))
         server.enqueue(json(200, "[]"))
 
-        assertEquals(CheckResult.Failure(CheckError.NoReleases), checker.check("a", "b", includePrereleases = false))
+        assertEquals(CheckResult.Failure(CheckError.NoReleases), checker.check(RepoHost.GITHUB, "a", "b", includePrereleases = false))
         assertEquals("/repos/a/b/releases/latest", server.takeRequest().path)
         assertEquals("/repos/a/b/releases?per_page=1", server.takeRequest().path)
         assertEquals(2, server.requestCount)
@@ -97,7 +98,7 @@ class GitHubReleaseCheckerTest {
 
         assertEquals(
             CheckResult.Failure(CheckError.OnlyPreReleases),
-            checker.check("sassiestrhihno", "boxshelf-beta", includePrereleases = false),
+            checker.check(RepoHost.GITHUB, "sassiestrhihno", "boxshelf-beta", includePrereleases = false),
         )
         assertEquals(2, server.requestCount)
     }
@@ -106,7 +107,7 @@ class GitHubReleaseCheckerTest {
     fun `stable release is chosen over a newer pre-release when pre-releases are off`() = runTest {
         server.enqueue(json(200, release("v1.9")))
 
-        val result = checker.check("a", "b", includePrereleases = false)
+        val result = checker.check(RepoHost.GITHUB, "a", "b", includePrereleases = false)
 
         assertEquals("v1.9", (result as CheckResult.Success).release.tag)
         assertEquals("/repos/a/b/releases/latest", server.takeRequest().path)
@@ -117,7 +118,7 @@ class GitHubReleaseCheckerTest {
     fun `newest release wins when pre-releases are on`() = runTest {
         server.enqueue(json(200, "[${release("v2.0-beta.1", prerelease = true, asset = "beta.apk")}, ${release("v1.9")}]"))
 
-        val result = checker.check("a", "b", includePrereleases = true)
+        val result = checker.check(RepoHost.GITHUB, "a", "b", includePrereleases = true)
 
         assertEquals(
             CheckResult.Success(
@@ -137,7 +138,7 @@ class GitHubReleaseCheckerTest {
     fun `drafts are skipped when pre-releases are on`() = runTest {
         server.enqueue(json(200, "[${release("v3-draft", draft = true)}, ${release("v2.0-beta.1", prerelease = true)}]"))
 
-        val result = checker.check("a", "b", includePrereleases = true)
+        val result = checker.check(RepoHost.GITHUB, "a", "b", includePrereleases = true)
 
         assertEquals("v2.0-beta.1", (result as CheckResult.Success).release.tag)
     }
@@ -147,8 +148,8 @@ class GitHubReleaseCheckerTest {
         server.enqueue(json(200, "[]"))
         server.enqueue(json(200, "[${release("v1", draft = true)}]"))
 
-        assertEquals(CheckResult.Failure(CheckError.NoReleases), checker.check("a", "b", includePrereleases = true))
-        assertEquals(CheckResult.Failure(CheckError.NoReleases), checker.check("a", "b", includePrereleases = true))
+        assertEquals(CheckResult.Failure(CheckError.NoReleases), checker.check(RepoHost.GITHUB, "a", "b", includePrereleases = true))
+        assertEquals(CheckResult.Failure(CheckError.NoReleases), checker.check(RepoHost.GITHUB, "a", "b", includePrereleases = true))
         assertEquals(2, server.requestCount)
     }
 
@@ -156,7 +157,7 @@ class GitHubReleaseCheckerTest {
     fun `404 means not found when pre-releases are on`() = runTest {
         server.enqueue(json(404, """{"message":"Not Found"}"""))
 
-        assertEquals(CheckResult.Failure(CheckError.NotFound), checker.check("a", "b", includePrereleases = true))
+        assertEquals(CheckResult.Failure(CheckError.NotFound), checker.check(RepoHost.GITHUB, "a", "b", includePrereleases = true))
         assertEquals(1, server.requestCount)
     }
 
@@ -170,7 +171,7 @@ class GitHubReleaseCheckerTest {
 
         assertEquals(
             CheckResult.Failure(CheckError.RateLimited(1_700_003_600_000)),
-            checker.check("a", "b", includePrereleases = true),
+            checker.check(RepoHost.GITHUB, "a", "b", includePrereleases = true),
         )
     }
 
@@ -179,7 +180,7 @@ class GitHubReleaseCheckerTest {
         server.enqueue(json(404, """{"message":"Not Found"}"""))
         server.enqueue(json(404, """{"message":"Not Found"}"""))
 
-        assertEquals(CheckResult.Failure(CheckError.NotFound), checker.check("a", "b", includePrereleases = false))
+        assertEquals(CheckResult.Failure(CheckError.NotFound), checker.check(RepoHost.GITHUB, "a", "b", includePrereleases = false))
         assertEquals(2, server.requestCount)
     }
 
@@ -191,7 +192,7 @@ class GitHubReleaseCheckerTest {
                 .addHeader("X-RateLimit-Reset", "1700003600"),
         )
 
-        assertEquals(CheckResult.Failure(CheckError.RateLimited(1_700_003_600_000)), checker.check("a", "b", includePrereleases = false))
+        assertEquals(CheckResult.Failure(CheckError.RateLimited(1_700_003_600_000)), checker.check(RepoHost.GITHUB, "a", "b", includePrereleases = false))
         assertEquals(1, server.requestCount)
     }
 
@@ -201,7 +202,7 @@ class GitHubReleaseCheckerTest {
 
         assertEquals(
             CheckResult.Failure(CheckError.RateLimited(now.toEpochMilli() + 60_000)),
-            checker.check("a", "b", includePrereleases = false),
+            checker.check(RepoHost.GITHUB, "a", "b", includePrereleases = false),
         )
     }
 
@@ -210,7 +211,7 @@ class GitHubReleaseCheckerTest {
         server.enqueue(json(404, "{}"))
         server.enqueue(json(403, "{}").addHeader("X-RateLimit-Remaining", "0"))
 
-        assertEquals(CheckResult.Failure(CheckError.RateLimited(null)), checker.check("a", "b", includePrereleases = false))
+        assertEquals(CheckResult.Failure(CheckError.RateLimited(null)), checker.check(RepoHost.GITHUB, "a", "b", includePrereleases = false))
     }
 
     @Test
@@ -223,7 +224,7 @@ class GitHubReleaseCheckerTest {
 
         assertEquals(
             CheckResult.Failure(CheckError.RateLimited(now.toEpochMilli() + 120_000)),
-            checker.check("a", "b", includePrereleases = false),
+            checker.check(RepoHost.GITHUB, "a", "b", includePrereleases = false),
         )
         assertEquals(1, server.requestCount)
     }
@@ -232,14 +233,14 @@ class GitHubReleaseCheckerTest {
     fun `403 without rate-limit headers is unknown`() = runTest {
         server.enqueue(json(403, "{}").addHeader("X-RateLimit-Remaining", "12"))
 
-        assertEquals(CheckResult.Failure(CheckError.Unknown(403)), checker.check("a", "b", includePrereleases = false))
+        assertEquals(CheckResult.Failure(CheckError.Unknown(403)), checker.check(RepoHost.GITHUB, "a", "b", includePrereleases = false))
     }
 
     @Test
     fun `server error is unknown with its status`() = runTest {
         server.enqueue(json(502, "{}"))
 
-        assertEquals(CheckResult.Failure(CheckError.Unknown(502)), checker.check("a", "b", includePrereleases = false))
+        assertEquals(CheckResult.Failure(CheckError.Unknown(502)), checker.check(RepoHost.GITHUB, "a", "b", includePrereleases = false))
     }
 
     @Test
@@ -247,13 +248,33 @@ class GitHubReleaseCheckerTest {
         // OkHttp retries a connection failure once, so both attempts are dropped.
         repeat(2) { server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START)) }
 
-        assertEquals(CheckResult.Failure(CheckError.NoNetwork), checker.check("a", "b", includePrereleases = false))
+        assertEquals(CheckResult.Failure(CheckError.NoNetwork), checker.check(RepoHost.GITHUB, "a", "b", includePrereleases = false))
     }
 
     @Test
     fun `malformed body is unknown`() = runTest {
         server.enqueue(json(200, """{"unexpected": true}"""))
 
-        assertEquals(CheckResult.Failure(CheckError.Unknown(null)), checker.check("a", "b", includePrereleases = false))
+        assertEquals(CheckResult.Failure(CheckError.Unknown(null)), checker.check(RepoHost.GITHUB, "a", "b", includePrereleases = false))
+    }
+
+    @Test
+    fun `release notes are never read for GitHub sources`() = runTest {
+        server.enqueue(
+            json(
+                200,
+                """
+                {
+                  "tag_name": "v1", "html_url": "https://github.com/a/b/releases/tag/v1",
+                  "body": "[apk](https://nightly.eden-emu.dev/v1/app.apk) https://github.com/a/b/releases/download/v1/x.apk",
+                  "assets": []
+                }
+                """.trimIndent(),
+            ),
+        )
+
+        val result = checker.check(RepoHost.GITHUB, "a", "b", includePrereleases = false)
+
+        assertEquals(emptyList<ReleaseAsset>(), (result as CheckResult.Success).release.assets)
     }
 }

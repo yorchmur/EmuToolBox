@@ -5,6 +5,7 @@ import com.emutoolbox.domain.CheckResult
 import com.emutoolbox.domain.Release
 import com.emutoolbox.domain.ReleaseAsset
 import com.emutoolbox.domain.ReleaseChecker
+import com.emutoolbox.domain.RepoHost
 import kotlinx.serialization.SerializationException
 import java.io.IOException
 import java.time.Clock
@@ -20,7 +21,13 @@ class GitHubReleaseChecker @Inject constructor(
     private val clock: Clock,
 ) : ReleaseChecker {
 
-    override suspend fun check(owner: String, repo: String, includePrereleases: Boolean): CheckResult = try {
+    /** [host] is always [RepoHost.GITHUB]; the routing checker sends nothing else here. */
+    override suspend fun check(
+        host: RepoHost,
+        owner: String,
+        repo: String,
+        includePrereleases: Boolean,
+    ): CheckResult = try {
         if (includePrereleases) newestRelease(owner, repo) else latestStableRelease(owner, repo)
     } catch (_: IOException) {
         CheckResult.Failure(CheckError.NoNetwork)

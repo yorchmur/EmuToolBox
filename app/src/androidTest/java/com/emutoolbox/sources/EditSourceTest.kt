@@ -214,7 +214,7 @@ class EditSourceTest {
         accept.performClick()
 
         composeRule.onNodeWithText(
-            "Enter an https GitHub repository URL, such as https://github.com/owner/repo",
+            "Enter an https repository URL on github.com or git.eden-emu.dev, such as https://github.com/owner/repo",
         ).assertIsDisplayed()
         composeRule.onNodeWithText("Edit source").assertIsDisplayed()
         assertEquals(listOf("hrydgard/ppsspp"), saved().map { it.repoKey })

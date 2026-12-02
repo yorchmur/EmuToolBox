@@ -9,6 +9,8 @@ data class ReleaseDto(
     @SerialName("html_url") val htmlUrl: String,
     val draft: Boolean = false,
     val prerelease: Boolean = false,
+    /** The release notes, as Markdown. Only the Eden checker reads them (see `extractNoteApkLinks`). */
+    val body: String? = null,
     val assets: List<AssetDto> = emptyList(),
 )
 

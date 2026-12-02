@@ -8,7 +8,7 @@ import com.emutoolbox.domain.SourceEntryDto
 import com.emutoolbox.domain.decodeTags
 import com.emutoolbox.domain.encodeSourcesFile
 import com.emutoolbox.domain.encodeTags
-import com.emutoolbox.domain.parseGitHubSource
+import com.emutoolbox.domain.parseSourceUrl
 import com.emutoolbox.domain.parseTags
 import com.emutoolbox.domain.tagsWithinLimits
 import kotlinx.coroutines.flow.Flow
@@ -62,12 +62,13 @@ class SourceRepository @Inject constructor(
     ): AddSourceResult {
         val trimmedName = name.trim()
         if (trimmedName.isEmpty() || source.isBlank()) return AddSourceResult.BlankInput
-        val repo = parseGitHubSource(source) ?: return AddSourceResult.InvalidUrl
+        val repo = parseSourceUrl(source) ?: return AddSourceResult.InvalidUrl
         val tagList = parseTags(tags)
         if (!tagsWithinLimits(tagList)) return AddSourceResult.TagsTooMany
         if (dao.existsByRepoKey(repo.repoKey)) return AddSourceResult.Duplicate
         val entity = SourceEntity(
             name = trimmedName,
+            host = repo.host.domain,
             owner = repo.owner,
             repo = repo.repo,
             url = repo.url,
@@ -100,7 +101,7 @@ class SourceRepository @Inject constructor(
     ): UpdateSourceResult {
         val trimmedName = name.trim()
         if (trimmedName.isEmpty() || source.isBlank()) return UpdateSourceResult.BlankInput
-        val repo = parseGitHubSource(source) ?: return UpdateSourceResult.InvalidUrl
+        val repo = parseSourceUrl(source) ?: return UpdateSourceResult.InvalidUrl
         val tagList = parseTags(tags)
         if (!tagsWithinLimits(tagList)) return UpdateSourceResult.TagsTooMany
         val current = dao.getById(id) ?: return UpdateSourceResult.NotFound
@@ -108,6 +109,7 @@ class SourceRepository @Inject constructor(
         if (repoChanged && dao.existsByRepoKey(repo.repoKey)) return UpdateSourceResult.Duplicate
         val entity = current.copy(
             name = trimmedName,
+            host = repo.host.domain,
             owner = repo.owner,
             repo = repo.repo,
             url = repo.url,
@@ -173,12 +175,13 @@ class SourceRepository @Inject constructor(
     private fun newEntity(entry: RawEntry.Valid, createdAt: Long): SourceEntity? {
         val name = entry.name.trim()
         if (name.isEmpty()) return null
-        val repo = parseGitHubSource(entry.source) ?: return null
+        val repo = parseSourceUrl(entry.source) ?: return null
         // Joined as typed text, so a tag holding a comma is split exactly as the add screen would split it.
         val tagList = parseTags(entry.tags.joinToString(","))
         if (!tagsWithinLimits(tagList)) return null
         return SourceEntity(
             name = name,
+            host = repo.host.domain,
             owner = repo.owner,
             repo = repo.repo,
             url = repo.url,
