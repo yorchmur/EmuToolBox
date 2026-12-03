@@ -143,6 +143,16 @@ When a download finishes, its tag becomes the source's previous version, which c
 Files are only fetched over HTTPS, never overwrite an existing file, and are never installed, opened or
 extracted by the app.
 
+### About
+
+**About** in the drawer shows:
+- the version, the year of the last update, and build details (version code, commit, build type)
+- **Copy**, which copies the build details, Android version and device model for bug reports
+- links to the source code, the issue tracker and the releases
+- the technologies the app is built with
+- the licence notice and the full text of every licence that ships in the APK
+- a short privacy summary
+
 ## Building
 
 Requirements: Android Studio with its bundled JDK (Java 17 or later) and the Android SDK for API 37.
@@ -220,6 +230,16 @@ exist yet, the GitHub CLI is signed in and signing is configured. It never commi
 
 Options: `-Prerelease`, `-Draft`, and `-DryRun` (build and verify without publishing). In Claude Code,
 the `/release` command bumps the version if needed, writes the release notes and runs the script.
+
+## License
+
+Copyright © 2026 yorchmur. EmuToolBox is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License v3.0. It comes with no warranty. See [LICENSE](LICENSE).
+
+The third-party libraries it bundles keep their own licences, which are listed in the app under
+**About → Open-source licences**. When you add a dependency, run
+`./gradlew :app:exportLibraryDefinitions` and check that its licence can be combined with GPL-3.0. Apache 2.0, MIT and BSD
+are fine. GPL-2.0-only, proprietary or unknown licences are not.
 
 ## Development workflow
 

@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.time.Year
 import java.util.Properties
 
 plugins {
@@ -8,6 +9,47 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
     alias(libs.plugins.room)
+    alias(libs.plugins.aboutlibraries.android)
+}
+
+/**
+ * Output of a git command run at configuration time, or null when git is missing, this is not a
+ * repository, or the command fails. Runs through `providers.exec` so the configuration cache tracks it.
+ */
+fun gitOutput(vararg args: String): String? = runCatching {
+    val result = providers.exec {
+        commandLine("git", *args)
+        isIgnoreExitValue = true
+    }
+    if (result.result.get().exitValue == 0) result.standardOutput.asText.get().trim() else null
+}.getOrNull()
+
+/** Year of the newest commit, shown on About as the year of last update; the build year if git can't say. */
+val lastUpdateYear: Int = gitOutput("log", "-1", "--format=%cd", "--date=format:%Y")
+    ?.takeIf { it.matches(Regex("\\d{4}")) }?.toInt()
+    ?: Year.now().value
+
+/** Short SHA of the commit the APK is built from, shown on About; "unknown" if git can't say. */
+val gitCommit: String = gitOutput("rev-parse", "--short=7", "HEAD")
+    ?.takeIf { it.matches(Regex("[0-9a-f]{7}")) }
+    ?: "unknown"
+
+/** Copies the repository's LICENSE into a generated res folder as `raw/emutoolbox_license.txt`. */
+abstract class CopyLicenseTask : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val licenseFile: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val raw = outputDir.get().dir("raw").asFile
+        raw.deleteRecursively()
+        raw.mkdirs()
+        licenseFile.get().asFile.copyTo(raw.resolve("emutoolbox_license.txt"), overwrite = true)
+    }
 }
 
 /**
@@ -53,12 +95,14 @@ android {
         applicationId = "com.emutoolbox"
         minSdk = 29
         targetSdk = 37
-        versionCode = 26
-        versionName = "0.2.4"
+        versionCode = 27
+        versionName = "0.2.5"
 
         testInstrumentationRunner = "com.emutoolbox.HiltTestRunner"
 
         buildConfigField("String", "GITHUB_CLIENT_ID", "\"$githubClientId\"")
+        buildConfigField("int", "LAST_UPDATE_YEAR", "$lastUpdateYear")
+        buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
     }
 
     signingConfigs {
@@ -118,6 +162,16 @@ room {
     schemaDirectory("$projectDir/schemas")
 }
 
+// EmuToolBox's own GPL-3.0 text, read by the Licences screen. Copied from the root LICENSE so it can't drift.
+androidComponents {
+    onVariants { variant ->
+        val copyLicense = tasks.register<CopyLicenseTask>("copy${variant.name.replaceFirstChar { it.uppercase() }}License") {
+            licenseFile.set(rootProject.layout.projectDirectory.file("LICENSE"))
+        }
+        variant.sources.res?.addGeneratedSourceDirectory(copyLicense, CopyLicenseTask::outputDir)
+    }
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
@@ -146,6 +200,7 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.aboutlibraries.core)
 
     testImplementation(libs.junit)
     testImplementation(libs.turbine)

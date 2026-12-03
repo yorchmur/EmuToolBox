@@ -8,6 +8,13 @@ data object Apps
 @Serializable
 data object Settings
 
+@Serializable
+data object About
+
+/** The open-source licences list, pushed on top of About. */
+@Serializable
+data object Licenses
+
 /** The source form: adds a source when [sourceId] is null, otherwise edits that source. */
 @Serializable
 data class AddSource(val sourceId: Long? = null) {

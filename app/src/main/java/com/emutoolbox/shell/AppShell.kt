@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
@@ -38,6 +39,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.emutoolbox.R
+import com.emutoolbox.about.AboutScreen
+import com.emutoolbox.about.LicensesScreen
 import com.emutoolbox.details.DetailsScreen
 import com.emutoolbox.sources.AddSourceScreen
 import com.emutoolbox.sources.SettingsScreen
@@ -55,6 +58,7 @@ fun AppShell(messages: Flow<UserMessage>) {
     val destination = backStackEntry?.destination
     val onApps = destination?.hasRoute<Apps>() == true
     val onSettings = destination?.hasRoute<Settings>() == true
+    val onAbout = destination?.hasRoute<About>() == true
 
     val snackbarHostState = remember { SnackbarHostState() }
     val resources = LocalResources.current
@@ -85,7 +89,7 @@ fun AppShell(messages: Flow<UserMessage>) {
 
     ModalNavigationDrawer(
         drawerState = drawerState,
-        gesturesEnabled = onApps || onSettings,
+        gesturesEnabled = onApps || onSettings || onAbout,
         drawerContent = {
             ModalDrawerSheet(
                 modifier = Modifier.testTag("drawer"),
@@ -113,6 +117,14 @@ fun AppShell(messages: Flow<UserMessage>) {
                     colors = drawerItemColors,
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                 )
+                NavigationDrawerItem(
+                    label = { Text(stringResource(R.string.nav_about)) },
+                    icon = { Icon(Icons.Filled.Info, contentDescription = null) },
+                    selected = onAbout,
+                    onClick = { goToTopLevel(About) },
+                    colors = drawerItemColors,
+                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+                )
             }
         },
     ) {
@@ -137,6 +149,15 @@ fun AppShell(messages: Flow<UserMessage>) {
                 }
                 composable<Details> {
                     DetailsScreen(onBack = { navController.popBackStack() })
+                }
+                composable<About> {
+                    AboutScreen(
+                        onOpenDrawer = openDrawer,
+                        onOpenLicenses = { navController.navigate(Licenses) { launchSingleTop = true } },
+                    )
+                }
+                composable<Licenses> {
+                    LicensesScreen(onBack = { navController.popBackStack() })
                 }
             }
             SnackbarHost(

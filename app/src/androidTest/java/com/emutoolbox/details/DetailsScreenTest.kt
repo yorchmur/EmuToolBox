@@ -175,6 +175,8 @@ class DetailsScreenTest {
     fun backDismissesTheList() {
         showChoice()
         composeRule.onNodeWithText("Download").performClick()
+        // Wait for the list's window before pressing Back; otherwise Back can race the focus change to it.
+        composeRule.onNodeWithText("Choose a file to download").assertIsDisplayed()
 
         Espresso.pressBack()
 
