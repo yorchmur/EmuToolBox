@@ -59,9 +59,14 @@ step 4). Anything else is not a change name — ask what it means.
      `./gradlew.bat assembleDebug testDebugUnitTest lintDebug --console=plain`
      (allow up to 10 minutes; run it in the background if it may take longer).
    - With `--connected` only: also run `./gradlew.bat connectedDebugAndroidTest` against the
-     emulator (`ANDROID_SERIAL=emulator-5554`) if one is attached, never the physical phone —
-     the instrumented run reinstalls and then uninstalls the app, which wipes its data. No
-     emulator attached → skip it and say so in the report.
+     `Medium_Phone_API_37.0` emulator (Android 17, Google Play, x86_64), never the physical
+     phone — the instrumented run reinstalls and then uninstalls the app, which wipes its data.
+     Find its serial with `adb -s <serial> emu avd name` for each attached `emulator-*` and set
+     `ANDROID_SERIAL` to it. If it isn't running, start it in the background with
+     `"$LOCALAPPDATA/Android/Sdk/emulator/emulator.exe" -avd Medium_Phone_API_37.0` and wait for
+     `adb -s <serial> shell getprop sys.boot_completed` to return `1`. Use another emulator only
+     if the change asks for one, and name it in the report. If it can't be started, skip the
+     run and say so in the report.
    - Build or test failures are part of the work: fix them and re-run until green. If a failure
      is outside this change (it fails on the starting commit too), record it and carry on.
    - Collect the test results from `app/build/test-results/testDebugUnitTest/*.xml`
