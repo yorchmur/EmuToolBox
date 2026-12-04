@@ -49,5 +49,5 @@ treated as extra points for the release notes.
 
 4. **Report**
    - Give the release URL, the APK name and size, and the SHA-256 the script printed.
-   - Remind the user once that `C:\Users\yorch\.android\emutoolbox-release.jks` and
-     `local.properties` must stay backed up: every update must be signed with the same key.
+   - Remind the user once that the release keystore (the `release.storeFile` path in
+     `local.properties`) and `local.properties` itself must stay backed up: every update must be signed with the same key.

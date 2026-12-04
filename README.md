@@ -246,5 +246,5 @@ are fine. GPL-2.0-only, proprietary or unknown licences are not.
 - Every commit bumps `versionCode` by 1 and the patch number of `versionName` in
   `app/build.gradle.kts` (see [CLAUDE.md](CLAUDE.md)).
 - Features are specified with [OpenSpec](https://github.com/Fission-AI/OpenSpec). The current
-  behaviour is described in `openspec/specs/` (`app-shell`, `source-management`, `update-checking`,
-  `release-details`, `visual-theme`), and proposed changes live in `openspec/changes/`.
+  behaviour is described in `openspec/specs/` (`app-shell`, `github-account`, `source-management`,
+  `update-checking`, `release-details`, `visual-theme`), and proposed changes live in `openspec/changes/`.
