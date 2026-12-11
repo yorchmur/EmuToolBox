@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination
@@ -42,6 +43,9 @@ import com.emutoolbox.R
 import com.emutoolbox.about.AboutScreen
 import com.emutoolbox.about.LicensesScreen
 import com.emutoolbox.details.DetailsScreen
+import com.emutoolbox.retroachievements.AchievementTrackingScreen
+import com.emutoolbox.retroachievements.GameDetailsScreen
+import com.emutoolbox.retroachievements.RetroAchievementsScreen
 import com.emutoolbox.sources.AddSourceScreen
 import com.emutoolbox.sources.SettingsScreen
 import com.emutoolbox.updates.AppsScreen
@@ -57,6 +61,7 @@ fun AppShell(messages: Flow<UserMessage>) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destination = backStackEntry?.destination
     val onApps = destination?.hasRoute<Apps>() == true
+    val onRetroAchievements = destination?.hasRoute<RetroAchievements>() == true
     val onSettings = destination?.hasRoute<Settings>() == true
     val onAbout = destination?.hasRoute<About>() == true
 
@@ -89,7 +94,7 @@ fun AppShell(messages: Flow<UserMessage>) {
 
     ModalNavigationDrawer(
         drawerState = drawerState,
-        gesturesEnabled = onApps || onSettings || onAbout,
+        gesturesEnabled = onApps || onRetroAchievements || onSettings || onAbout,
         drawerContent = {
             ModalDrawerSheet(
                 modifier = Modifier.testTag("drawer"),
@@ -106,6 +111,14 @@ fun AppShell(messages: Flow<UserMessage>) {
                     icon = { Icon(Icons.Filled.Home, contentDescription = null) },
                     selected = onApps,
                     onClick = { goToTopLevel(Apps) },
+                    colors = drawerItemColors,
+                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+                )
+                NavigationDrawerItem(
+                    label = { Text(stringResource(R.string.nav_retroachievements)) },
+                    icon = { Icon(painterResource(R.drawable.ic_retroachievements), contentDescription = null) },
+                    selected = onRetroAchievements,
+                    onClick = { goToTopLevel(RetroAchievements) },
                     colors = drawerItemColors,
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                 )
@@ -135,6 +148,49 @@ fun AppShell(messages: Flow<UserMessage>) {
                         onOpenDrawer = openDrawer,
                         onOpenSettings = { navController.navigateTopLevel(Settings, destination) },
                         onOpenDetails = { sourceId -> navController.navigate(Details(sourceId)) },
+                    )
+                }
+                composable<RetroAchievements> {
+                    RetroAchievementsScreen(
+                        onOpenDrawer = openDrawer,
+                        onOpenSettings = { navController.navigateTopLevel(Settings, destination) },
+                        onOpenGame = { gameId ->
+                            navController.navigate(RetroAchievementsGame(gameId)) { launchSingleTop = true }
+                        },
+                        onTrackAchievement = { fav ->
+                            navController.navigate(
+                                RetroAchievementsTrack(
+                                    achievementId = fav.achievementId,
+                                    gameId = fav.gameId,
+                                    title = fav.title,
+                                    description = fav.description,
+                                    badgeName = fav.badgeName,
+                                ),
+                            ) { launchSingleTop = true }
+                        },
+                    )
+                }
+                composable<RetroAchievementsGame> {
+                    GameDetailsScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenSettings = { navController.navigateTopLevel(Settings, destination) },
+                        onTrackAchievement = { gameId, ach ->
+                            navController.navigate(
+                                RetroAchievementsTrack(
+                                    achievementId = ach.id,
+                                    gameId = gameId,
+                                    title = ach.title,
+                                    description = ach.description,
+                                    badgeName = ach.badgeName,
+                                ),
+                            ) { launchSingleTop = true }
+                        },
+                    )
+                }
+                composable<RetroAchievementsTrack> {
+                    AchievementTrackingScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenSettings = { navController.navigateTopLevel(Settings, destination) },
                     )
                 }
                 composable<Settings> {

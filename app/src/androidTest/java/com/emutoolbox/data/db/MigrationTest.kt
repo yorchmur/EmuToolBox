@@ -202,4 +202,58 @@ class MigrationTest {
         }
         db.close()
     }
+
+    /** Upgrading from v4 to v5 adds RetroAchievements tables and leaves all sources, panels and assets intact. */
+    @Test
+    fun migrate4To5KeepsExistingSourcesAndPanels() {
+        helper.createDatabase(name, 4).apply {
+            execSQL(
+                "INSERT INTO source (id, name, owner, repo, url, repoKey, createdAt, tags, includePrereleases, host) VALUES " +
+                    "(1, 'PPSSPP', 'hrydgard', 'ppsspp', 'https://github.com/hrydgard/ppsspp', 'hrydgard/ppsspp', 10, " +
+                    "'Sony,PSP', 0, 'github.com'), " +
+                    "(2, 'Eden', 'eden-emu', 'eden', 'https://git.eden-emu.dev/eden-emu/eden', " +
+                    "'git.eden-emu.dev/eden-emu/eden', 20, '', 1, 'git.eden-emu.dev')",
+            )
+            execSQL(
+                "INSERT INTO panel (sourceId, latestTag, releaseUrl, previousTag, checkedAt) VALUES " +
+                    "(1, 'v1.19', 'https://r1', 'v1.18', 5)",
+            )
+            execSQL(
+                "INSERT INTO release_asset (id, sourceId, name, downloadUrl) VALUES (1, 1, 'ppsspp.apk', 'https://a1')",
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(name, 5, true)
+
+        db.query("SELECT id, name, host, tags, includePrereleases FROM source ORDER BY id").use { c ->
+            val rows = buildList { while (c.moveToNext()) add((0 until c.columnCount).map { c.getString(it) }) }
+            assertEquals(
+                listOf(
+                    listOf("1", "PPSSPP", "github.com", "Sony,PSP", "0"),
+                    listOf("2", "Eden", "git.eden-emu.dev", "", "1"),
+                ),
+                rows,
+            )
+        }
+        db.query("SELECT sourceId, latestTag, previousTag FROM panel").use { c ->
+            assertEquals(1, c.count)
+            c.moveToFirst()
+            assertEquals(1L, c.getLong(0))
+            assertEquals("v1.19", c.getString(1))
+            assertEquals("v1.18", c.getString(2))
+        }
+        db.query("SELECT id, sourceId, name FROM release_asset").use { c ->
+            assertEquals(1, c.count)
+            c.moveToFirst()
+            assertEquals("ppsspp.apk", c.getString(2))
+        }
+        listOf("ra_console", "ra_game", "ra_favorite_game", "ra_favorite_achievement").forEach { table ->
+            db.query("SELECT COUNT(*) FROM $table").use { c ->
+                c.moveToFirst()
+                assertEquals("table $table starts empty", 0, c.getInt(0))
+            }
+        }
+        db.close()
+    }
 }

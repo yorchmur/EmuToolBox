@@ -73,7 +73,7 @@ A disabled button SHALL NOT show the accent red or the secondary grey fill. It S
 - **THEN** "Download" is shown in the muted disabled style
 
 ### Requirement: Screen-green text fields
-The inside of the "Name" and "Source" text fields SHALL be filled with a green like the Game Boy screen. The typed text, label and placeholder SHALL use dark green. The fill SHALL stay in the focused, unfocused, error and disabled states.
+The inside of the "Name", "Source", RetroAchievements search, and RetroAchievements "Username" and "Web API key" text fields SHALL be filled with a green like the Game Boy screen. The typed text, label and placeholder SHALL use dark green. The fill SHALL stay in the focused, unfocused, error and disabled states.
 
 #### Scenario: Empty field
 - **WHEN** the Add source screen opens
@@ -82,6 +82,10 @@ The inside of the "Name" and "Source" text fields SHALL be filled with a green l
 #### Scenario: Source error
 - **WHEN** the Source field shows the invalid-URL error
 - **THEN** the field stays green inside, and its outline and error message use the error colour
+
+#### Scenario: RetroAchievements search and credential fields
+- **WHEN** the user opens the RetroAchievements Search screen or the RetroAchievements sign-in dialog
+- **THEN** the search, Username and Web API key fields are filled with the Game Boy screen green and use dark green text
 
 ### Requirement: Error colour distinct from accent
 The colour used for errors (the "check failed" sign, inline field errors, the failed-download note) SHALL be clearly different from the accent red, so an error is not mistaken for a main action. Signs SHALL still differ by icon and text, not colour alone.
@@ -193,3 +197,10 @@ The outline ring SHALL be at least 3:1 against the top bar grey. The filter icon
 #### Scenario: Touch target
 - **WHEN** the user taps just outside the visible badge but within 48dp of its centre
 - **THEN** the tap toggles the updates filter
+
+### Requirement: RetroAchievements screens use the Game Boy palette
+The RetroAchievements Search/Favorites screen, Game Details screen, and full-screen Achievement Tracking view SHALL use the same fixed Game Boy body grey background, frame grey panels/cards with no drop shadow, accent red primary actions, dark grey secondary actions, flat corners (at most 8dp), and WCAG contrast minimums as the rest of the app.
+
+#### Scenario: Tracking view palette
+- **WHEN** the user opens full-screen achievement tracking mode with system dark mode enabled
+- **THEN** the tracking view uses the fixed light Game Boy body grey background, frame grey sections and readable dark text

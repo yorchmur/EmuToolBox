@@ -105,7 +105,7 @@ class AboutScreenTest {
 
         val names = listOf(
             "Kotlin", "Jetpack Compose", "Material 3", "Jetpack Navigation", "Hilt", "Room", "Retrofit",
-            "OkHttp", "kotlinx.serialization", "Kotlin Coroutines",
+            "OkHttp", "Coil", "kotlinx.serialization", "Kotlin Coroutines",
         )
         names.forEach { showsText("• $it") }
         val section = composeRule.onNodeWithTag("about_technologies", useUnmergedTree = true).fetchSemanticsNode()
@@ -174,14 +174,16 @@ class AboutScreenTest {
     fun privacySummaryAndDisclaimerAreShown() {
         show()
 
-        showsText("Update checks and sign-in contact only GitHub and Eden's git server.")
+        showsText(
+            "Update checks, sign-in and RetroAchievements lookups contact only GitHub, Eden's git server and RetroAchievements.",
+        )
         showsText("Downloads come from wherever each release's file is hosted.")
         showsText(
-            "Your GitHub token is stored encrypted with a key held in the Android Keystore and is not included in backups.",
+            "Your GitHub token and RetroAchievements Web API key are stored encrypted with keys held in the Android Keystore and are not included in backups.",
         )
         showsText("Your source list never leaves this device unless you export it.")
         showsText(
-            "EmuToolBox is not affiliated with or endorsed by Nintendo or by any emulator project. " +
+            "EmuToolBox is not affiliated with or endorsed by Nintendo, RetroAchievements, or any emulator project. " +
                 "Product names belong to their owners.",
         )
     }

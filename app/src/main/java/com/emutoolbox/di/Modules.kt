@@ -5,19 +5,26 @@ import android.os.Build
 import androidx.room.Room
 import com.emutoolbox.BuildConfig
 import com.emutoolbox.data.account.GitHubCredentials
+import com.emutoolbox.data.account.KeystoreRetroAchievementsCredentialStore
 import com.emutoolbox.data.account.KeystoreTokenStore
+import com.emutoolbox.data.account.RetroAchievementsCredentialStore
+import com.emutoolbox.data.account.RetroAchievementsCredentials
 import com.emutoolbox.data.account.TokenStore
 import com.emutoolbox.data.db.AppDatabase
 import com.emutoolbox.data.db.PanelDao
+import com.emutoolbox.data.db.RetroAchievementsDao
 import com.emutoolbox.data.db.SourceDao
 import com.emutoolbox.data.network.ForgejoApi
 import com.emutoolbox.data.network.GitHubApi
 import com.emutoolbox.data.network.GitHubDeviceFlowApi
+import com.emutoolbox.data.network.RetroAchievementsApi
+import com.emutoolbox.data.network.RetroAchievementsServiceImpl
 import com.emutoolbox.data.network.RoutingReleaseChecker
 import com.emutoolbox.details.DownloadStatusSource
 import com.emutoolbox.details.Downloader
 import com.emutoolbox.details.SystemDownloadService
 import com.emutoolbox.domain.ReleaseChecker
+import com.emutoolbox.domain.RetroAchievementsService
 import com.emutoolbox.sources.ContentResolverDocuments
 import com.emutoolbox.sources.SourcesDocuments
 import dagger.Binds
@@ -55,6 +62,9 @@ object DatabaseModule {
 
     @Provides
     fun panelDao(db: AppDatabase): PanelDao = db.panelDao()
+
+    @Provides
+    fun retroAchievementsDao(db: AppDatabase): RetroAchievementsDao = db.retroAchievementsDao()
 }
 
 /** The GitHub OAuth App client ID for device-flow sign-in; blank when the build has none. */
@@ -91,17 +101,31 @@ object NetworkModule {
     fun gitHubDeviceFlowApi(): GitHubDeviceFlowApi =
         GitHubDeviceFlowApi.create(GitHubDeviceFlowApi.BASE_URL, GitHubDeviceFlowApi.okHttpClient(USER_AGENT))
 
+    /** Dedicated cache-free client for retroachievements.org so the `y` API key is never cached on disk. */
+    @Provides
+    @Singleton
+    fun retroAchievementsApi(credentials: RetroAchievementsCredentials): RetroAchievementsApi =
+        RetroAchievementsApi.create(
+            RetroAchievementsApi.BASE_URL,
+            RetroAchievementsApi.okHttpClient(USER_AGENT, credentials),
+        )
+
     @Provides
     @GitHubClientId
     fun gitHubClientId(): String = BuildConfig.GITHUB_CLIENT_ID
 }
 
-/** Where the GitHub token is kept; replaced with an in-memory store in instrumented tests. */
+/** Where the GitHub token and RetroAchievements key are kept; replaced with in-memory stores in instrumented tests. */
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class AccountModule {
     @Binds
     abstract fun tokenStore(impl: KeystoreTokenStore): TokenStore
+
+    @Binds
+    abstract fun retroAchievementsCredentialStore(
+        impl: KeystoreRetroAchievementsCredentialStore,
+    ): RetroAchievementsCredentialStore
 }
 
 @Module
@@ -131,6 +155,9 @@ abstract class ServicesModule {
 
     @Binds
     abstract fun downloadStatusSource(impl: SystemDownloadService): DownloadStatusSource
+
+    @Binds
+    abstract fun retroAchievementsService(impl: RetroAchievementsServiceImpl): RetroAchievementsService
 }
 
 /** Access to the documents the user picks for export and import; replaced with a fake in instrumented tests. */

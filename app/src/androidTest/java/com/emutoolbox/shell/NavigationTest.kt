@@ -21,7 +21,9 @@ import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
 import com.emutoolbox.BuildConfig
 import com.emutoolbox.MainActivity
+import com.emutoolbox.data.account.RetroAchievementsCredentialStore
 import com.emutoolbox.data.account.StoredCredentials
+import com.emutoolbox.data.account.StoredRetroAchievementsCredentials
 import com.emutoolbox.data.account.TokenStore
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -40,6 +42,7 @@ class NavigationTest {
     @get:Rule(order = 1) val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Inject lateinit var tokenStore: TokenStore
+    @Inject lateinit var raCredentialStore: RetroAchievementsCredentialStore
 
     @Before
     fun inject() = hiltRule.inject()
@@ -58,14 +61,93 @@ class NavigationTest {
     }
 
     @Test
-    fun drawerShowsThreeEntriesInOrderWithCurrentHighlighted() {
+    fun drawerShowsFourEntriesInOrderWithCurrentHighlighted() {
         openDrawer()
 
         drawerItem("Apps").assertIsDisplayed().assertIsSelected()
+        drawerItem("RetroAchievements").assertIsDisplayed().assertIsNotSelected()
         drawerItem("Settings").assertIsDisplayed().assertIsNotSelected()
         drawerItem("About").assertIsDisplayed().assertIsNotSelected()
-        val tops = listOf("Apps", "Settings", "About").map { drawerItem(it).fetchSemanticsNode().boundsInRoot.top }
-        assertEquals("drawer order Apps, Settings, About", tops.sorted(), tops)
+        val tops = listOf("Apps", "RetroAchievements", "Settings", "About")
+            .map { drawerItem(it).fetchSemanticsNode().boundsInRoot.top }
+        assertEquals("drawer order Apps, RetroAchievements, Settings, About", tops.sorted(), tops)
+    }
+
+    @Test
+    fun selectingRetroAchievementsShowsScreenAndBackReturnsToApps() {
+        openDrawer()
+        drawerItem("Settings").performClick()
+        composeRule.waitForIdle()
+        assertTopBarTitle("Settings")
+
+        openDrawer()
+        drawerItem("RetroAchievements").performClick()
+        composeRule.waitForIdle()
+
+        assertTopBarTitle("RetroAchievements")
+        composeRule.onNode(hasTestTag("drawer")).assertDoesNotExistOrIsHidden()
+
+        openDrawer()
+        drawerItem("RetroAchievements").assertIsSelected()
+        Espresso.pressBack()
+        composeRule.waitForIdle()
+
+        Espresso.pressBack()
+        composeRule.waitForIdle()
+        assertTopBarTitle("Apps")
+    }
+
+    @Test
+    fun retroAchievementsSubScreensDisableDrawerAndTrackingSurvivesRecreation() {
+        raCredentialStore.save(StoredRetroAchievementsCredentials("RetroPlayer", "ra_test_key"))
+
+        openDrawer()
+        drawerItem("RetroAchievements").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("ra_platform_selector").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithTag("ra_platform_selector").performClick()
+        composeRule.onNodeWithText("SNES").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("ra_game_355").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithTag("ra_game_355").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("ra_achievement_1001").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        // Drawer swipe must stay disabled on Game Details.
+        composeRule.onNodeWithTag("ra_achievements_list").performTouchInput { swipeRight() }
+        composeRule.waitForIdle()
+        composeRule.onNode(hasTestTag("drawer")).assertDoesNotExistOrIsHidden()
+
+        // Expand achievement and enter full-screen tracking mode.
+        composeRule.onNodeWithTag("ra_achievement_1001").performClick()
+        composeRule.onNodeWithTag("ra_track_1001").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("ra_tracking_screen").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        // Drawer swipe must stay disabled on Tracking mode.
+        composeRule.onNodeWithTag("ra_tracking_screen").performTouchInput { swipeRight() }
+        composeRule.waitForIdle()
+        composeRule.onNode(hasTestTag("drawer")).assertDoesNotExistOrIsHidden()
+
+        // Activity recreation preserves tracking mode with title, description, and comments.
+        composeRule.activityRule.scenario.recreate()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("ra_tracking_screen").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Master Sword").assertIsDisplayed()
+        composeRule.onNodeWithText("Pull the Master Sword from the pedestal in the Lost Woods.").assertIsDisplayed()
+        composeRule.onNodeWithText("Collect all three pendants first.").assertIsDisplayed()
+
+        // Back exits Tracking -> Game Details -> RetroAchievements.
+        composeRule.onNodeWithTag("ra_tracking_back").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("ra_achievements_list").assertExists()
     }
 
     @Test
@@ -228,10 +310,19 @@ class NavigationTest {
     fun aboutShowsNoAccountDataWhenSignedIn() {
         val token = "gho_testSecretToken1234567890"
         val login = "octocat-test-login"
+        val raUser = "ra-test-player"
+        val raKey = "ra_secretWebApiKey987654321"
         tokenStore.save(StoredCredentials(token = token, login = login))
+        raCredentialStore.save(StoredRetroAchievementsCredentials(username = raUser, apiKey = raKey))
 
         openLicences()
-        val forbidden = listOfNotNull(token, login, BuildConfig.GITHUB_CLIENT_ID.takeIf { it.isNotBlank() })
+        val forbidden = listOfNotNull(
+            token,
+            login,
+            raUser,
+            raKey,
+            BuildConfig.GITHUB_CLIENT_ID.takeIf { it.isNotBlank() },
+        )
         forbidden.forEach { composeRule.onAllNodes(hasText(it, substring = true)).assertCountEquals(0) }
 
         Espresso.pressBack()

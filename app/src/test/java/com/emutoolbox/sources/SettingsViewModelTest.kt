@@ -2,10 +2,15 @@ package com.emutoolbox.sources
 
 import com.emutoolbox.data.account.GitHubAuth
 import com.emutoolbox.data.account.GitHubCredentials
+import com.emutoolbox.data.account.RaSignInFailure
+import com.emutoolbox.data.account.RetroAchievementsAuth
+import com.emutoolbox.data.account.RetroAchievementsCredentials
 import com.emutoolbox.data.account.SignInFailure
 import com.emutoolbox.data.account.StoredCredentials
+import com.emutoolbox.data.account.StoredRetroAchievementsCredentials
 import com.emutoolbox.data.network.GitHubApi
 import com.emutoolbox.data.network.GitHubDeviceFlowApi
+import com.emutoolbox.data.network.RetroAchievementsApi
 import android.database.sqlite.SQLiteConstraintException
 import app.cash.turbine.test
 import com.emutoolbox.data.db.SourceDao
@@ -14,6 +19,7 @@ import com.emutoolbox.domain.MAX_IMPORT_BYTES
 import com.emutoolbox.domain.MAX_IMPORT_SOURCES
 import com.emutoolbox.testing.FakeDatabase
 import com.emutoolbox.testing.FakeSourcesDocuments
+import com.emutoolbox.testing.InMemoryRetroAchievementsCredentialStore
 import com.emutoolbox.testing.InMemoryTokenStore
 import com.emutoolbox.testing.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -45,6 +51,8 @@ class SettingsViewModelTest {
     private val server = MockWebServer()
     private val store = InMemoryTokenStore()
     private val credentials = GitHubCredentials(store)
+    private val raStore = InMemoryRetroAchievementsCredentialStore()
+    private val raCredentials = RetroAchievementsCredentials(raStore)
     private val db = FakeDatabase()
     private val documents = FakeSourcesDocuments()
 
@@ -68,7 +76,12 @@ class SettingsViewModelTest {
             clientId = clientId,
             io = dispatcher,
         )
-        return SettingsViewModel(repository, credentials, auth, documents, clock, dispatcher)
+        val raAuth = RetroAchievementsAuth(
+            api = RetroAchievementsApi.create(base, RetroAchievementsApi.okHttpClient("t")),
+            credentials = raCredentials,
+            io = dispatcher,
+        )
+        return SettingsViewModel(repository, credentials, auth, raCredentials, raAuth, documents, clock, dispatcher)
     }
 
     private fun json(body: String) = MockResponse().addHeader("Content-Type", "application/json").setBody(body)
@@ -289,7 +302,21 @@ class SettingsViewModelTest {
             clientId = "client-1",
             io = mainDispatcherRule.dispatcher,
         )
-        val vm = SettingsViewModel(SourceRepository(racing, clock), credentials, auth, documents, clock, mainDispatcherRule.dispatcher)
+        val raAuth = RetroAchievementsAuth(
+            api = RetroAchievementsApi.create(base, RetroAchievementsApi.okHttpClient("t")),
+            credentials = raCredentials,
+            io = mainDispatcherRule.dispatcher,
+        )
+        val vm = SettingsViewModel(
+            SourceRepository(racing, clock),
+            credentials,
+            auth,
+            raCredentials,
+            raAuth,
+            documents,
+            clock,
+            mainDispatcherRule.dispatcher,
+        )
         documents.serve("content://doc/in", sourcesFile(entry("A", "a/b")))
 
         vm.messages.test {
@@ -319,11 +346,14 @@ class SettingsViewModelTest {
     @Test
     fun `a signed-in export holds no token and no login`() = runTest(mainDispatcherRule.dispatcher) {
         store.stored = StoredCredentials("gho_secret123", "octocat")
+        raStore.stored = StoredRetroAchievementsCredentials("RetroPlayer", "ra_super_secret_key")
         addThree()
         val vm = viewModel()
         backgroundScope.launch { vm.account.collect {} }
+        backgroundScope.launch { vm.raAccount.collect {} }
         advanceUntilIdle()
         assertEquals("octocat", vm.account.value.login)
+        assertEquals("RetroPlayer", vm.raAccount.value.username)
 
         vm.messages.test {
             vm.export("content://doc/1")
@@ -333,5 +363,61 @@ class SettingsViewModelTest {
         val text = documents.written.getValue("content://doc/1")
         assertFalse(text.contains("gho_secret123"))
         assertFalse(text.contains("octocat"))
+        assertFalse(text.contains("RetroPlayer"))
+        assertFalse(text.contains("ra_super_secret_key"))
+    }
+
+    @Test
+    fun `RetroAchievements sign-in validates, saves and closes dialog`() = runTest(mainDispatcherRule.dispatcher) {
+        server.enqueue(json("""{"User":"RetroPlayer"}"""))
+        val vm = viewModel()
+        backgroundScope.launch { vm.raAccount.collect {} }
+        advanceUntilIdle()
+
+        vm.openRaSignIn()
+        vm.updateRaUsername("RetroPlayer")
+        vm.updateRaApiKey("ra_valid_key")
+        vm.submitRaSignIn()
+        vm.raSignIn.first { !it.open }
+        advanceUntilIdle()
+
+        assertFalse(vm.raSignIn.value.open)
+        assertEquals(RaAccountUiState(signedIn = true, username = "RetroPlayer"), vm.raAccount.value)
+        assertEquals(StoredRetroAchievementsCredentials("RetroPlayer", "ra_valid_key"), raStore.stored)
+    }
+
+    @Test
+    fun `RetroAchievements invalid credentials keep dialog open with typed values`() = runTest(mainDispatcherRule.dispatcher) {
+        server.enqueue(MockResponse().setResponseCode(401))
+        val vm = viewModel()
+        backgroundScope.launch { vm.raAccount.collect {} }
+        advanceUntilIdle()
+
+        vm.openRaSignIn()
+        vm.updateRaUsername("RetroPlayer")
+        vm.updateRaApiKey("wrong_key")
+        vm.submitRaSignIn()
+        vm.raSignIn.first { it.error != null }
+
+        assertTrue(vm.raSignIn.value.open)
+        assertEquals("RetroPlayer", vm.raSignIn.value.username)
+        assertEquals("wrong_key", vm.raSignIn.value.apiKey)
+        assertEquals(RaSignInFailure.InvalidCredentials, vm.raSignIn.value.error)
+        assertNull(raStore.stored)
+    }
+
+    @Test
+    fun `RetroAchievements sign-out clears stored credentials`() = runTest(mainDispatcherRule.dispatcher) {
+        raStore.stored = StoredRetroAchievementsCredentials("RetroPlayer", "ra_valid_key")
+        val vm = viewModel()
+        backgroundScope.launch { vm.raAccount.collect {} }
+        advanceUntilIdle()
+        assertTrue(vm.raAccount.value.signedIn)
+
+        vm.signOutRa()
+        advanceUntilIdle()
+
+        assertFalse(vm.raAccount.value.signedIn)
+        assertNull(raStore.stored)
     }
 }

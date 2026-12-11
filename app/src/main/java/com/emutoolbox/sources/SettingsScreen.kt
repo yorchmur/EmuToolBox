@@ -79,6 +79,8 @@ fun SettingsScreen(
     val sources by viewModel.sources.collectAsStateWithLifecycle()
     val account by viewModel.account.collectAsStateWithLifecycle()
     val signIn by viewModel.signIn.collectAsStateWithLifecycle()
+    val raAccount by viewModel.raAccount.collectAsStateWithLifecycle()
+    val raSignIn by viewModel.raSignIn.collectAsStateWithLifecycle()
     val canExport by viewModel.canExport.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -127,6 +129,14 @@ fun SettingsScreen(
         onSignIn = viewModel::startSignIn,
         onSignOut = viewModel::signOut,
         onCloseSignIn = viewModel::closeSignIn,
+        raAccount = raAccount,
+        raSignIn = raSignIn,
+        onOpenRaSignIn = viewModel::openRaSignIn,
+        onRaUsernameChange = viewModel::updateRaUsername,
+        onRaApiKeyChange = viewModel::updateRaApiKey,
+        onSubmitRaSignIn = viewModel::submitRaSignIn,
+        onCloseRaSignIn = viewModel::closeRaSignIn,
+        onSignOutRa = viewModel::signOutRa,
     )
 }
 
@@ -143,6 +153,14 @@ fun SettingsContent(
     onSignIn: () -> Unit = {},
     onSignOut: () -> Unit = {},
     onCloseSignIn: () -> Unit = {},
+    raAccount: RaAccountUiState = RaAccountUiState(),
+    raSignIn: RaSignInUiState = RaSignInUiState(),
+    onOpenRaSignIn: () -> Unit = {},
+    onRaUsernameChange: (String) -> Unit = {},
+    onRaApiKeyChange: (String) -> Unit = {},
+    onSubmitRaSignIn: () -> Unit = {},
+    onCloseRaSignIn: () -> Unit = {},
+    onSignOutRa: () -> Unit = {},
     canExport: Boolean = !sources.isNullOrEmpty(),
     onExport: () -> Unit = {},
     onImport: () -> Unit = {},
@@ -201,6 +219,13 @@ fun SettingsContent(
                 modifier = Modifier.padding(bottom = 8.dp),
             )
             HorizontalDivider(Modifier.padding(bottom = 8.dp))
+            RetroAchievementsAccountSection(
+                account = raAccount,
+                onSignIn = onOpenRaSignIn,
+                onSignOut = onSignOutRa,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+            HorizontalDivider(Modifier.padding(bottom = 8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 PrimaryActionButton(onClick = onAdd, contentPadding = ButtonDefaults.ButtonWithIconContentPadding) {
                     Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
@@ -246,6 +271,13 @@ fun SettingsContent(
     }
 
     GitHubSignInDialog(state = signIn, onRetry = onSignIn, onClose = onCloseSignIn)
+    RetroAchievementsSignInDialog(
+        state = raSignIn,
+        onUsernameChange = onRaUsernameChange,
+        onApiKeyChange = onRaApiKeyChange,
+        onSubmit = onSubmitRaSignIn,
+        onClose = onCloseRaSignIn,
+    )
 
     val pending = pendingDeleteId?.let { id -> sources?.firstOrNull { it.id == id } }
     if (pending != null) {

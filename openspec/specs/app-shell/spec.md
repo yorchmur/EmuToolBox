@@ -29,11 +29,15 @@ The application SHALL install and run on devices running Android 17 and SHALL ta
 - **THEN** every screen and action described in these specs works
 
 ### Requirement: Drawer navigation
-The application SHALL provide a navigation drawer with exactly three entries, in this order: "Apps", "Settings", "About". Selecting an entry SHALL show that screen and close the drawer. The drawer SHALL be reachable from all three screens.
+The application SHALL provide a navigation drawer with exactly four entries, in this order: "Apps", "RetroAchievements", "Settings", "About". Selecting an entry SHALL show that screen and close the drawer. The drawer SHALL be reachable from all four screens.
 
 #### Scenario: Open the drawer
-- **WHEN** the user taps the navigation icon or swipes from the start edge on the Apps, Settings or About screen
-- **THEN** the drawer opens showing "Apps", "Settings" and "About" in that order, with the current screen's entry highlighted
+- **WHEN** the user taps the navigation icon or swipes from the start edge on the Apps, RetroAchievements, Settings or About screen
+- **THEN** the drawer opens showing "Apps", "RetroAchievements", "Settings" and "About" in that order, with the current screen's entry highlighted
+
+#### Scenario: Navigate to RetroAchievements
+- **WHEN** the user selects "RetroAchievements" in the drawer
+- **THEN** the drawer closes and the RetroAchievements screen is shown
 
 #### Scenario: Navigate to Settings
 - **WHEN** the user selects "Settings" in the drawer
@@ -62,6 +66,13 @@ Pressing Back on the About screen SHALL return to the Apps screen, whichever scr
 
 #### Scenario: About opened from Settings
 - **WHEN** the user goes Apps → Settings → About through the drawer and presses Back
+- **THEN** the Apps screen is shown
+
+### Requirement: Back from RetroAchievements returns to Apps
+Pressing Back on the top-level RetroAchievements screen SHALL return to the Apps screen, whichever screen RetroAchievements was opened from.
+
+#### Scenario: RetroAchievements opened from Settings
+- **WHEN** the user goes Apps → Settings → RetroAchievements through the drawer and presses Back
 - **THEN** the Apps screen is shown
 
 ### Requirement: About section order
@@ -128,11 +139,11 @@ If no browser can open a link, the app SHALL show the same "no browser" message 
 - **THEN** the "no browser" message is shown and the About screen stays open
 
 ### Requirement: About lists the technologies used
-The About screen SHALL list, by name only and without version numbers, the technologies the application is built with: Kotlin, Jetpack Compose, Material 3, Jetpack Navigation, Hilt, Room, Retrofit, OkHttp, kotlinx.serialization and Kotlin Coroutines.
+The About screen SHALL list, by name only and without version numbers, the technologies the application is built with: Kotlin, Jetpack Compose, Material 3, Jetpack Navigation, Hilt, Room, Retrofit, OkHttp, Coil, kotlinx.serialization and Kotlin Coroutines.
 
 #### Scenario: Technologies listed
 - **WHEN** the user opens the About screen
-- **THEN** each of the ten technology names is shown, with no version numbers
+- **THEN** each of the eleven technology names is shown, with no version numbers
 
 ### Requirement: About shows the application's licence
 The About screen SHALL show the application's licence notice:
@@ -180,9 +191,9 @@ The Licences screen SHALL have a back arrow in its top bar, and Back or the arro
 
 ### Requirement: About privacy summary
 The About screen SHALL show a privacy summary that states:
-- update checks and sign-in contact only GitHub and Eden's git server
+- update checks, sign-in and RetroAchievements lookups contact only GitHub, Eden's git server and RetroAchievements
 - downloads come from wherever each release's file is hosted
-- the GitHub token is stored encrypted with a key held in the Android Keystore and is not included in backups
+- the GitHub token and RetroAchievements Web API key are stored encrypted with keys held in the Android Keystore and are not included in backups
 - the source list never leaves the device unless the user exports it
 
 #### Scenario: Privacy summary shown
@@ -190,7 +201,7 @@ The About screen SHALL show a privacy summary that states:
 - **THEN** all four statements are shown
 
 ### Requirement: About disclaimer
-The About screen SHALL state that EmuToolBox is not affiliated with or endorsed by Nintendo or by any emulator project, and that product names belong to their owners.
+The About screen SHALL state that EmuToolBox is not affiliated with or endorsed by Nintendo, RetroAchievements, or any emulator project, and that product names belong to their owners.
 
 #### Scenario: Disclaimer shown
 - **WHEN** the user scrolls to the end of About
@@ -204,11 +215,11 @@ The About and Licences screens SHALL have no editable fields, and opening either
 - **THEN** both screens show all their content and no error message
 
 ### Requirement: About shows no account or credential data
-The About screen, the Licences screen and the copied build details SHALL NOT include the GitHub OAuth client ID, any access token, the signed-in account's name, or any other account or credential detail.
+The About screen, the Licences screen and the copied build details SHALL NOT include the GitHub OAuth client ID, any access token, the signed-in GitHub account's name, the RetroAchievements username, the RetroAchievements Web API key, or any other account or credential detail.
 
 #### Scenario: Signed in
-- **WHEN** the user is signed in to GitHub, opens About and taps Copy
-- **THEN** no account name, token or client ID appears on the screen or in the copied text
+- **WHEN** the user is signed in to GitHub and RetroAchievements, opens About and taps Copy
+- **THEN** no account name, username, token, Web API key or client ID appears on the screen or in the copied text
 
 ### Requirement: About content survives configuration changes
 The About and Licences screens SHALL keep the same content across configuration changes such as rotation, and the screen being shown SHALL stay the current screen.

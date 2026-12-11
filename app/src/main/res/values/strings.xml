@@ -4,6 +4,7 @@
 
     <!-- Shell -->
     <string name="nav_apps">Apps</string>
+    <string name="nav_retroachievements">RetroAchievements</string>
     <string name="nav_settings">Settings</string>
     <string name="nav_about">About</string>
     <string name="open_drawer">Open navigation menu</string>
@@ -73,6 +74,75 @@
     <string name="github_sign_in_cannot_store">This device couldn\'t store the GitHub sign-in securely.</string>
     <string name="github_sign_in_failed">GitHub sign-in failed.</string>
     <string name="github_sign_in_failed_code">GitHub sign-in failed (HTTP %1$d).</string>
+
+    <!-- RetroAchievements account -->
+    <string name="ra_account_title">RetroAchievements account</string>
+    <string name="ra_account_signed_out">Not signed in.</string>
+    <string name="ra_account_signed_in_as">Signed in as %1$s</string>
+    <string name="ra_sign_in">Sign in</string>
+    <string name="ra_sign_out">Sign out</string>
+    <string name="ra_sign_in_title">Sign in to RetroAchievements</string>
+    <string name="ra_sign_in_hint">Find your Web API key in your RetroAchievements account settings (Keys).</string>
+    <string name="ra_username_label">Username</string>
+    <string name="ra_api_key_label">Web API key</string>
+    <string name="ra_api_key_show">Show Web API key</string>
+    <string name="ra_api_key_hide">Hide Web API key</string>
+    <string name="ra_sign_in_verifying">Verifying credentials…</string>
+    <string name="ra_sign_in_cancel">Cancel</string>
+    <string name="ra_sign_in_invalid">Invalid username or Web API key.</string>
+    <string name="ra_sign_in_no_network">No network connection.</string>
+    <string name="ra_sign_in_rate_limited">RetroAchievements rate limit reached. Try again shortly.</string>
+    <string name="ra_sign_in_cannot_store">This device couldn\'t store the RetroAchievements sign-in securely.</string>
+    <string name="ra_sign_in_failed">RetroAchievements sign-in failed.</string>
+    <string name="ra_sign_in_failed_code">RetroAchievements sign-in failed (HTTP %1$d).</string>
+
+    <!-- RetroAchievements -->
+    <string name="ra_title">RetroAchievements</string>
+    <string name="ra_signed_out_message">Sign in with your RetroAchievements username and Web API key in Settings to browse games and achievements.</string>
+    <string name="ra_open_settings">Open Settings</string>
+    <string name="ra_tab_search">Search</string>
+    <string name="ra_tab_favorites">Favorites</string>
+    <string name="ra_platform_label">Platform</string>
+    <string name="ra_platform_select">Select a platform</string>
+    <string name="ra_refresh_games">Refresh game list</string>
+    <string name="ra_search_label">Search games</string>
+    <string name="ra_search_hint">Filter games by title</string>
+    <string name="ra_search_select_platform_prompt">Choose a platform above to browse and search its games.</string>
+    <string name="ra_search_no_results">No matching games found.</string>
+    <string name="ra_search_empty_platform">No games with achievements found for this platform.</string>
+    <string name="ra_retry">Retry</string>
+    <string name="ra_error_no_network">No network connection.</string>
+    <string name="ra_error_invalid_credentials">Your RetroAchievements credentials are no longer valid. Sign in again in Settings.</string>
+    <string name="ra_error_rate_limited">RetroAchievements rate limit reached. Try again shortly.</string>
+    <string name="ra_error_not_found">RetroAchievements item not found.</string>
+    <string name="ra_error_server">RetroAchievements is temporarily unavailable.</string>
+    <string name="ra_error_unexpected">Something went wrong loading RetroAchievements data.</string>
+    <string name="ra_error_unexpected_code">Unexpected error (HTTP %1$d).</string>
+    <string name="ra_favorites_empty">No favorites yet. Star games or achievements from Game Details to save them here.</string>
+    <string name="ra_favorites_games_heading">Favorite games</string>
+    <string name="ra_favorites_achievements_heading">Favorite achievements</string>
+    <string name="ra_game_details_title">Game details</string>
+    <plurals name="ra_game_progress">
+        <item quantity="one">%1$d / %2$d achievement unlocked</item>
+        <item quantity="other">%1$d / %2$d achievements unlocked</item>
+    </plurals>
+    <string name="ra_game_points">%1$d pts</string>
+    <string name="ra_game_developer">Developer: %1$s</string>
+    <string name="ra_game_publisher">Publisher: %1$s</string>
+    <string name="ra_game_genre">Genre: %1$s</string>
+    <string name="ra_game_released">Released: %1$s</string>
+    <string name="ra_game_no_achievements">This game has no achievements yet.</string>
+    <string name="ra_achievement_unlocked">Unlocked</string>
+    <string name="ra_achievement_locked">Locked</string>
+    <string name="ra_favorite_game_add">Add game to favorites</string>
+    <string name="ra_favorite_game_remove">Remove game from favorites</string>
+    <string name="ra_favorite_achievement_add">Add achievement to favorites</string>
+    <string name="ra_favorite_achievement_remove">Remove achievement from favorites</string>
+    <string name="ra_track_achievement">Track achievement</string>
+    <string name="ra_tracking_title">Tracking</string>
+    <string name="ra_comments_heading">Comments</string>
+    <string name="ra_comments_empty">No comments for this achievement yet.</string>
+    <string name="ra_comments_load_more">Load more comments</string>
 
     <!-- Add a new source -->
     <string name="add_source_title">Add a new source</string>
@@ -172,6 +242,7 @@
         <item>Room</item>
         <item>Retrofit</item>
         <item>OkHttp</item>
+        <item>Coil</item>
         <item>kotlinx.serialization</item>
         <item>Kotlin Coroutines</item>
     </string-array>
@@ -182,12 +253,12 @@
     <string name="about_licence_read">The full licence text, and the licences of the libraries it includes, are under Open-source licences.</string>
     <string name="about_open_source_licences">Open-source licences</string>
     <string name="about_privacy_heading">Privacy</string>
-    <string name="about_privacy_hosts">Update checks and sign-in contact only GitHub and Eden\'s git server.</string>
+    <string name="about_privacy_hosts">Update checks, sign-in and RetroAchievements lookups contact only GitHub, Eden\'s git server and RetroAchievements.</string>
     <string name="about_privacy_downloads">Downloads come from wherever each release\'s file is hosted.</string>
-    <string name="about_privacy_token">Your GitHub token is stored encrypted with a key held in the Android Keystore and is not included in backups.</string>
+    <string name="about_privacy_token">Your GitHub token and RetroAchievements Web API key are stored encrypted with keys held in the Android Keystore and are not included in backups.</string>
     <string name="about_privacy_sources">Your source list never leaves this device unless you export it.</string>
     <string name="about_disclaimer_heading">Disclaimer</string>
-    <string name="about_disclaimer">EmuToolBox is not affiliated with or endorsed by Nintendo or by any emulator project. Product names belong to their owners.</string>
+    <string name="about_disclaimer">EmuToolBox is not affiliated with or endorsed by Nintendo, RetroAchievements, or any emulator project. Product names belong to their owners.</string>
 
     <!-- Licences -->
     <string name="licenses_title">Open-source licences</string>

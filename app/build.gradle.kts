@@ -95,8 +95,8 @@ android {
         applicationId = "com.emutoolbox"
         minSdk = 29
         targetSdk = 37
-        versionCode = 31
-        versionName = "0.2.9"
+        versionCode = 32
+        versionName = "0.2.10"
 
         testInstrumentationRunner = "com.emutoolbox.HiltTestRunner"
 
@@ -201,6 +201,8 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.aboutlibraries.core)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
 
     testImplementation(libs.junit)
     testImplementation(libs.turbine)

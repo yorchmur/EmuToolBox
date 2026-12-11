@@ -6,6 +6,9 @@ import kotlinx.serialization.Serializable
 data object Apps
 
 @Serializable
+data object RetroAchievements
+
+@Serializable
 data object Settings
 
 @Serializable
@@ -14,6 +17,32 @@ data object About
 /** The open-source licences list, pushed on top of About. */
 @Serializable
 data object Licenses
+
+/** RetroAchievements game details and achievement list, pushed on top of RetroAchievements. */
+@Serializable
+data class RetroAchievementsGame(val gameId: Int) {
+    companion object {
+        const val GAME_ID = "gameId"
+    }
+}
+
+/** Full-screen RetroAchievements achievement tracking view with scrollable comments. */
+@Serializable
+data class RetroAchievementsTrack(
+    val achievementId: Int,
+    val gameId: Int,
+    val title: String,
+    val description: String,
+    val badgeName: String? = null,
+) {
+    companion object {
+        const val ACHIEVEMENT_ID = "achievementId"
+        const val GAME_ID = "gameId"
+        const val TITLE = "title"
+        const val DESCRIPTION = "description"
+        const val BADGE_NAME = "badgeName"
+    }
+}
 
 /** The source form: adds a source when [sourceId] is null, otherwise edits that source. */
 @Serializable
