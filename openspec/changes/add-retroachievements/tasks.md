@@ -1,0 +1,34 @@
+# Tasks
+
+## 1. Dependencies & Media Loader Setup
+
+- [ ] 1.1 Add `coil-compose` and `coil-network-okhttp` to `gradle/libs.versions.toml` and `app/build.gradle.kts`, and verify `./gradlew :app:compileDebugKotlin` succeeds.
+- [ ] 1.2 Configure a credential-free Coil `ImageLoader` in `EmuToolBoxApp.kt` (dedicated OkHttp client with `cacheDir/ra-media` and no GitHub or RetroAchievements auth interceptors) plus HTTPS URL builders for `media.retroachievements.org` game icons and achievement badges; verify with unit tests covering valid paths, earned vs. locked badges, and rejected non-relative/traversal paths.
+- [ ] 1.3 Add vector drawables in `app/src/main/res/drawable/` for the RetroAchievements drawer icon, track icon, and favorite filled/outline icons; verify resource compilation with `./gradlew :app:mergeDebugResources`.
+
+## 2. RetroAchievements Credentials & Networking
+
+- [ ] 2.1 Implement `RetroAchievementsCredentialStore`, `KeystoreRetroAchievementsCredentialStore` (AES-256-GCM in Android Keystore using `retroachievements_account` prefs and `retroachievements_api_key` alias), and `RetroAchievementsCredentials` in `data/account/`, wiring Hilt bindings in `AccountModule` and in-memory fakes in `InMemoryAccountModule`; verify with unit tests (`RetroAchievementsCredentialsTest`) and Keystore instrumented tests covering save, load, clear, invalidation, and corrupted-ciphertext recovery.
+- [ ] 2.2 Implement `RetroAchievementsApi`, `RetroAchievementsModels` (including custom serializer handling both JSON object map and empty `[]` for `Achievements`), `RetroAchievementsAuthInterceptor` (strictly scoped to `retroachievements.org`, injecting `y` when not already set, invalidating on 401), and `RetroAchievementsErrorClassifier` (never exposing API key or raw URLs); wire a dedicated cache-free OkHttp client in `NetworkModule` and verify with `MockWebServer` unit tests covering auth query injection, 401 invalidation, host isolation, zero disk cache, empty achievements `[]`, and error classification.
+- [ ] 2.3 Implement `RetroAchievementsAuth` (trims inputs, verifies via `API_GetUserProfile.php`, saves only on success) and `RetroAchievementsService` (wrapping consoles, console game list, game info + user progress, and achievement comments), binding in `ServicesModule` and adding deterministic fakes in `FakeServicesModule`; verify with unit tests covering valid sign-in, 401/403/unknown-user rejection, offline failure, storage failure, and each service method.
+
+## 3. Room Database v5 & Repository
+
+- [ ] 3.1 Add `RaConsoleEntity`, `RaGameEntity`, `RaFavoriteGameEntity`, and `RaFavoriteAchievementEntity` plus `RetroAchievementsDao`, bump `AppDatabase` from version 4 to version 5 with `AutoMigration(from = 4, to = 5)`, expose `retroAchievementsDao()` in `DatabaseModule` and `InMemoryDatabaseModule`, and generate `app/schemas/com.emutoolbox.data.db.AppDatabase/5.json`; verify schema export and add `migrate4To5KeepsExistingSourcesAndPanels` to `MigrationTest.kt`.
+- [ ] 3.2 Implement `RetroAchievementsRepository` combining `RetroAchievementsService` and `RetroAchievementsDao` (console list caching, per-console game list caching & manual refresh, case-insensitive title filtering, game details loading, comment pagination, and local favorite games & favorite achievements toggles); verify with unit tests covering cache hit/miss, refresh preserving favorites, case-insensitive search, and favorite persistence.
+
+## 4. Settings Authentication, Drawer Navigation & About Updates
+
+- [ ] 4.1 Add `RetroAchievementsAccountSection` and `RetroAchievementsSignInDialog` (using `gameBoyTextFieldColors()`, masked Web API key field with show/hide toggle, key location hint, validation spinner, inline errors) to `SettingsScreen.kt` below `GitHubAccountSection` and above `Add`, wired through `SettingsViewModel`; verify with unit tests in `SettingsViewModelTest.kt` and instrumented tests in `SettingsAccountTest.kt` (including verifying `Export sources` contains no RA credentials).
+- [ ] 4.2 Add `RetroAchievements`, `RetroAchievementsGame`, and `RetroAchievementsTrack` routes in `Routes.kt` and wire the "RetroAchievements" drawer entry (between "Apps" and "Settings") and nested routes in `AppShell.kt` (drawer swipe enabled on top-level screens only, Back from RetroAchievements returns to Apps); update `NavigationTest.kt` to verify the 4-entry drawer order, navigation, and Back-to-Apps behavior.
+- [ ] 4.3 Update `strings.xml` and `AboutScreen.kt` (`about_technologies` adding Coil, `about_privacy_hosts`, `about_privacy_token`, and `about_disclaimer`) and extend `AboutScreenTest.kt` and `NavigationTest.aboutShowsNoAccountDataWhenSignedIn` to verify the updated copy and confirm neither RA username nor Web API key ever appears on About, Licences, or copied build details.
+
+## 5. RetroAchievements UI: Search, Favorites, Game Details & Full-Screen Tracking
+
+- [ ] 5.1 Implement `RetroAchievementsViewModel` and `RetroAchievementsScreen` with signed-out empty state ("Open Settings" button, zero network calls), "Search" and "Favorites" options, console/platform dropdown + refresh button + screen-green search field + matching game rows (icon, title, platform), and Favorites sections (favorite games opening Game Details, favorite achievements opening Game Details / Tracking / unfavorite); verify with unit tests (`RetroAchievementsViewModelTest`) and Compose instrumented tests covering signed-out state, tab persistence, platform selection, search filtering, and favorites.
+- [ ] 5.2 Implement `GameDetailsViewModel` and `GameDetailsScreen` (top bar back arrow, drawer swipe disabled, game favorite star toggle, game header with icon/platform/progress, achievement list with badges/points/unlock status, expandable description with Track and Favorite icon buttons, loading/empty/error-retry states); verify with unit tests (`GameDetailsViewModelTest`) and Compose instrumented tests covering expand/collapse, game and achievement favoriting, and error/retry.
+- [ ] 5.3 Implement `AchievementTrackingViewModel` and `AchievementTrackingScreen` (full-screen layout with no drawer and drawer swipe disabled, top back button + system Back, `FLAG_KEEP_SCREEN_ON` via `DisposableEffect`, achievement badge/title/description, scrollable plain-text comments with pagination, empty/error/retry states, and rotation survival); verify with unit tests (`AchievementTrackingViewModelTest`) and Compose instrumented tests covering full-screen display, scrolling comments, plain-text rendering, back exit, and activity recreation.
+
+## 6. End-to-End Verification
+
+- [ ] 6.1 Run the full unit test suite (`./gradlew :app:testDebugUnitTest`), debug + release compilation (`./gradlew :app:assembleDebug :app:assembleRelease`), and instrumented tests (`./gradlew :app:connectedDebugAndroidTest` if a device/emulator is available) and verify all tests pass with no regressions.

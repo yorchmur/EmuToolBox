@@ -1,0 +1,20 @@
+Add a new menu for retroachievements (retroachievements.org platform).
+Name: RetroAchievements.
+Purpose: Integrate retroachievements services.
+The RetroAchievements screen must be placed below Apps, above Settings.
+- The authentication must be placed in the Settings screen.
+--The authentication is done through the username and the Web API Key.
+- functionalities to include:
+--The main screen shows two options: Search and Favorites.
+---Search:
+----the results will show the matching games and their platform
+----Clicking on a result will show the details and the list of achievements for the set game
+----Clicking on an achievement will show the description of the achievement.
+-----It must also contain an icon for tracking the achievement.
+------Clicking on the tracking icon will turn into a full screen showing the title of the achievement, the description and the comments.
+------The comments are scrollable.
+------In this full screen view there must also be a back button to exit the tracking mode.
+----It must also contain an icon to mark the achievement as favorite, adding it to your RetroAchievements favorite achievements.
+---Favorites:
+----Will show the list of favorite games.
+----Clicking on a game in the list will go to the game details screen.
