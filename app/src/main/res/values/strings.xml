@@ -13,6 +13,10 @@
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
+    <string name="settings_credentials_title">Credentials</string>
+    <string name="settings_credentials_subtitle">GitHub and RetroAchievements accounts</string>
+    <string name="settings_sources_title">Sources</string>
+    <string name="settings_sources_subtitle">Manage watched repositories, import and export</string>
     <string name="settings_add">Add</string>
     <string name="settings_column_name">Name</string>
     <string name="settings_column_source">Source</string>

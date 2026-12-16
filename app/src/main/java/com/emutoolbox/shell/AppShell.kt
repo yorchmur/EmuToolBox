@@ -47,7 +47,9 @@ import com.emutoolbox.retroachievements.AchievementTrackingScreen
 import com.emutoolbox.retroachievements.GameDetailsScreen
 import com.emutoolbox.retroachievements.RetroAchievementsScreen
 import com.emutoolbox.sources.AddSourceScreen
+import com.emutoolbox.sources.CredentialsSettingsScreen
 import com.emutoolbox.sources.SettingsScreen
+import com.emutoolbox.sources.SourcesSettingsScreen
 import com.emutoolbox.updates.AppsScreen
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -146,14 +148,14 @@ fun AppShell(messages: Flow<UserMessage>) {
                 composable<Apps> {
                     AppsScreen(
                         onOpenDrawer = openDrawer,
-                        onOpenSettings = { navController.navigateTopLevel(Settings, destination) },
+                        onOpenSettings = { navController.openSettingsSubScreen(SettingsSources, destination) },
                         onOpenDetails = { sourceId -> navController.navigate(Details(sourceId)) },
                     )
                 }
                 composable<RetroAchievements> {
                     RetroAchievementsScreen(
                         onOpenDrawer = openDrawer,
-                        onOpenSettings = { navController.navigateTopLevel(Settings, destination) },
+                        onOpenSettings = { navController.openSettingsSubScreen(SettingsCredentials, destination) },
                         onOpenGame = { gameId ->
                             navController.navigate(RetroAchievementsGame(gameId)) { launchSingleTop = true }
                         },
@@ -173,7 +175,7 @@ fun AppShell(messages: Flow<UserMessage>) {
                 composable<RetroAchievementsGame> {
                     GameDetailsScreen(
                         onBack = { navController.popBackStack() },
-                        onOpenSettings = { navController.navigateTopLevel(Settings, destination) },
+                        onOpenSettings = { navController.openSettingsSubScreen(SettingsCredentials, destination) },
                         onTrackAchievement = { gameId, ach ->
                             navController.navigate(
                                 RetroAchievementsTrack(
@@ -190,12 +192,22 @@ fun AppShell(messages: Flow<UserMessage>) {
                 composable<RetroAchievementsTrack> {
                     AchievementTrackingScreen(
                         onBack = { navController.popBackStack() },
-                        onOpenSettings = { navController.navigateTopLevel(Settings, destination) },
+                        onOpenSettings = { navController.openSettingsSubScreen(SettingsCredentials, destination) },
                     )
                 }
                 composable<Settings> {
                     SettingsScreen(
                         onOpenDrawer = openDrawer,
+                        onOpenCredentials = { navController.navigate(SettingsCredentials) { launchSingleTop = true } },
+                        onOpenSources = { navController.navigate(SettingsSources) { launchSingleTop = true } },
+                    )
+                }
+                composable<SettingsCredentials> {
+                    CredentialsSettingsScreen(onBack = { navController.popBackStack() })
+                }
+                composable<SettingsSources> {
+                    SourcesSettingsScreen(
+                        onBack = { navController.popBackStack() },
                         onAdd = { navController.navigate(AddSource()) { launchSingleTop = true } },
                         onEdit = { sourceId -> navController.navigate(AddSource(sourceId)) { launchSingleTop = true } },
                     )
@@ -229,6 +241,14 @@ private fun NavHostController.navigateTopLevel(route: Any, current: NavDestinati
     if (current?.hasRoute(route::class) == true) return
     navigate(route) {
         popUpTo<Apps>()
+        launchSingleTop = true
+    }
+}
+
+/** Opens a Settings sub-screen with the first-level Settings hub beneath it on the back stack. */
+private fun NavHostController.openSettingsSubScreen(subRoute: Any, current: NavDestination?) {
+    navigateTopLevel(Settings, current)
+    navigate(subRoute) {
         launchSingleTop = true
     }
 }

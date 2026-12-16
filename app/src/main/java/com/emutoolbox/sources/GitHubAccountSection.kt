@@ -32,7 +32,7 @@ import com.emutoolbox.ui.theme.PrimaryActionButton
 import com.emutoolbox.ui.theme.SecondaryActionButton
 import kotlinx.coroutines.launch
 
-/** Signed-in state and the Sign in / Sign out button, shown above the source list. */
+/** Signed-in state and the Sign in / Sign out button, shown on the Credentials screen. */
 @Composable
 fun GitHubAccountSection(
     account: AccountUiState,

@@ -63,10 +63,23 @@ class EditSourceTest {
         composeRule.waitForIdle()
     }
 
-    private fun openEdit(name: String) {
+    private fun openSources() {
+        if (composeRule.onAllNodes(hasTestTag("settings_sources_content")).fetchSemanticsNodes().isNotEmpty()) return
         goTo("Settings")
+        composeRule.onNodeWithTag("settings_option_sources").performClick()
+        composeRule.waitForIdle()
+    }
+
+    private fun openEdit(name: String) {
+        openSources()
         composeRule.onNodeWithContentDescription("Edit $name").performClick()
         composeRule.onNodeWithText("Edit source").assertIsDisplayed()
+    }
+
+    private fun returnToAppsFromSources() {
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.waitForIdle()
+        goTo("Apps")
     }
 
     private fun waitUntilClosed() = composeRule.waitUntil(5_000) {
@@ -308,7 +321,7 @@ class EditSourceTest {
         sourceField.performTextReplacement("https://github.com/hrydgard/ppsspp-next")
         accept.performClick()
         waitUntilClosed()
-        goTo("Apps")
+        returnToAppsFromSources()
 
         panelText(id, "Not checked yet").assertExists()
         panelText(id, "Update available").assertDoesNotExist()
@@ -328,7 +341,7 @@ class EditSourceTest {
         nameField.performTextReplacement("PPSSPP Gold")
         accept.performClick()
         waitUntilClosed()
-        goTo("Apps")
+        returnToAppsFromSources()
 
         panelText(id, "PPSSPP Gold").assertExists()
         panelText(id, "Update available").assertExists()

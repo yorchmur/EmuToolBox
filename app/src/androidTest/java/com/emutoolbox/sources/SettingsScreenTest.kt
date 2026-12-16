@@ -34,14 +34,15 @@ class SettingsScreenTest {
     )
 
     private var edited: Long? = null
+    private var backTaps = 0
     private var exports = 0
     private var imports = 0
 
     private fun show(list: List<SourceRow>? = rows) = composeRule.setContent {
         EmuToolBoxTheme {
-            SettingsContent(
+            SourcesSettingsContent(
                 sources = list,
-                onOpenDrawer = {},
+                onBack = { backTaps++ },
                 onAdd = {},
                 onEdit = { edited = it },
                 onDelete = { id -> rows.removeAll { it.id == id } },
@@ -131,11 +132,14 @@ class SettingsScreenTest {
     fun showsHeadersAndRows() {
         show()
 
+        composeRule.onNodeWithText("Sources").assertIsDisplayed()
         composeRule.onNodeWithText("Name").assertIsDisplayed()
         composeRule.onNodeWithText("Source").assertIsDisplayed()
         composeRule.onNodeWithText("Add").assertIsDisplayed()
         composeRule.onNodeWithText("PPSSPP").assertIsDisplayed()
         composeRule.onNodeWithText("https://github.com/dolphin-emu/dolphin").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        assertEquals(1, backTaps)
     }
 
     @Test

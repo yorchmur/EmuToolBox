@@ -7,7 +7,7 @@ Lets the user browse RetroAchievements games by platform, inspect game details a
 ## Requirements
 
 ### Requirement: RetroAchievements screen requires sign-in
-When the user opens the RetroAchievements screen while signed out, the screen SHALL explain that RetroAchievements requires signing in with a username and Web API key in Settings and SHALL offer an "Open Settings" button that opens the Settings screen. While signed out, opening the screen SHALL make no network request.
+When opened while signed out, the RetroAchievements screen SHALL explain that sign-in with a username and Web API key in Settings is required, offer an "Open Settings" button, and make no network request. Tapping "Open Settings" from the signed-out screen or an invalid-credentials error SHALL open Settings → Credentials with Settings beneath it on the back stack.
 
 #### Scenario: Signed out empty state
 - **WHEN** the user opens RetroAchievements without saved RetroAchievements credentials
@@ -15,7 +15,7 @@ When the user opens the RetroAchievements screen while signed out, the screen SH
 
 #### Scenario: Open Settings from empty state
 - **WHEN** the user taps "Open Settings" on the signed-out RetroAchievements screen
-- **THEN** the Settings screen is shown
+- **THEN** the Credentials screen under Settings is shown, pressing Back opens the first-level Settings screen, and pressing Back again returns to Apps
 
 ### Requirement: Search and Favorites options
 While signed in, the RetroAchievements screen SHALL show two selectable options: "Search" and "Favorites", defaulting to "Search". Switching between them SHALL preserve the current search query and selected platform during the session.

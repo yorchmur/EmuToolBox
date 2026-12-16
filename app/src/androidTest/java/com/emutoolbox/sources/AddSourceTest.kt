@@ -49,6 +49,7 @@ class AddSourceTest {
     private fun openAddScreen() {
         composeRule.onNodeWithContentDescription("Open navigation menu").performClick()
         composeRule.onNode(hasText("Settings") and hasAnyAncestor(hasTestTag("drawer"))).performClick()
+        composeRule.onNodeWithTag("settings_option_sources").performClick()
         composeRule.onNodeWithText("Add").performClick()
         composeRule.onNodeWithText("Add a new source").assertIsDisplayed()
     }

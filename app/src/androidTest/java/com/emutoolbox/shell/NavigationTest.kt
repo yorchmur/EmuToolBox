@@ -157,7 +157,10 @@ class NavigationTest {
         composeRule.waitForIdle()
 
         assertTopBarTitle("Settings")
-        composeRule.onNodeWithText("Add").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_option_credentials").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_option_sources").assertIsDisplayed()
+        composeRule.onNodeWithText("Add").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("More options").assertDoesNotExist()
         composeRule.onNode(hasTestTag("drawer")).assertDoesNotExistOrIsHidden()
 
         openDrawer()
@@ -177,15 +180,134 @@ class NavigationTest {
     }
 
     @Test
+    fun settingsSubScreensNavigateAndReturnToSettings() {
+        openDrawer()
+        drawerItem("Settings").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("settings_option_credentials").performClick()
+        composeRule.waitForIdle()
+        assertTopBarTitle("Credentials")
+        composeRule.onNodeWithTag("github_account").assertIsDisplayed()
+        composeRule.onNodeWithTag("retroachievements_account").assertIsDisplayed()
+
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.waitForIdle()
+        assertTopBarTitle("Settings")
+
+        composeRule.onNodeWithTag("settings_option_sources").performClick()
+        composeRule.waitForIdle()
+        assertTopBarTitle("Sources")
+        composeRule.onNodeWithText("Add").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("More options").assertIsDisplayed()
+
+        Espresso.pressBack()
+        composeRule.waitForIdle()
+        assertTopBarTitle("Settings")
+
+        Espresso.pressBack()
+        composeRule.waitForIdle()
+        assertTopBarTitle("Apps")
+    }
+
+    @Test
+    fun drawerDoesNotOpenBySwipeOnSettingsSubScreens() {
+        openDrawer()
+        drawerItem("Settings").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("settings_option_credentials").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_credentials_content").performTouchInput { swipeRight() }
+        composeRule.waitForIdle()
+        composeRule.onNode(hasTestTag("drawer")).assertDoesNotExistOrIsHidden()
+        assertTopBarTitle("Credentials")
+
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("settings_option_sources").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_sources_content").performTouchInput { swipeRight() }
+        composeRule.waitForIdle()
+        composeRule.onNode(hasTestTag("drawer")).assertDoesNotExistOrIsHidden()
+        assertTopBarTitle("Sources")
+    }
+
+    @Test
+    fun settingsSubScreensSurviveRecreation() {
+        openDrawer()
+        drawerItem("Settings").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("settings_option_credentials").performClick()
+        composeRule.waitForIdle()
+        composeRule.activityRule.scenario.recreate()
+        composeRule.waitForIdle()
+        assertTopBarTitle("Credentials")
+        Espresso.pressBack()
+        composeRule.waitForIdle()
+        assertTopBarTitle("Settings")
+
+        composeRule.onNodeWithTag("settings_option_sources").performClick()
+        composeRule.waitForIdle()
+        composeRule.activityRule.scenario.recreate()
+        composeRule.waitForIdle()
+        assertTopBarTitle("Sources")
+        Espresso.pressBack()
+        composeRule.waitForIdle()
+        assertTopBarTitle("Settings")
+    }
+
+    @Test
+    fun openSettingsFromEmptyAppsJumpsToSourcesWithSettingsOnBackStack() {
+        composeRule.onNodeWithText("Open Settings").performClick()
+        composeRule.waitForIdle()
+
+        assertTopBarTitle("Sources")
+        composeRule.onNodeWithText("Add").assertIsDisplayed()
+
+        Espresso.pressBack()
+        composeRule.waitForIdle()
+        assertTopBarTitle("Settings")
+
+        Espresso.pressBack()
+        composeRule.waitForIdle()
+        assertTopBarTitle("Apps")
+    }
+
+    @Test
+    fun openSettingsFromSignedOutRetroAchievementsJumpsToCredentialsWithSettingsOnBackStack() {
+        openDrawer()
+        drawerItem("RetroAchievements").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Open Settings").performClick()
+        composeRule.waitForIdle()
+
+        assertTopBarTitle("Credentials")
+        composeRule.onNodeWithTag("retroachievements_account").assertIsDisplayed()
+
+        Espresso.pressBack()
+        composeRule.waitForIdle()
+        assertTopBarTitle("Settings")
+
+        Espresso.pressBack()
+        composeRule.waitForIdle()
+        assertTopBarTitle("Apps")
+    }
+
+    @Test
     fun addSourceShowsBackArrowInsteadOfDrawer() {
         openDrawer()
         drawerItem("Settings").performClick()
+        composeRule.onNodeWithTag("settings_option_sources").performClick()
         composeRule.onNodeWithText("Add").performClick()
 
         composeRule.onNodeWithText("Add a new source").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Back").performClick()
 
-        assertTopBarTitle("Settings")
+        assertTopBarTitle("Sources")
     }
 
     private fun openAbout() {

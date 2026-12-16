@@ -11,6 +11,14 @@ data object RetroAchievements
 @Serializable
 data object Settings
 
+/** Account credentials (GitHub and RetroAchievements), pushed on top of Settings. */
+@Serializable
+data object SettingsCredentials
+
+/** Watched repository sources and import/export, pushed on top of Settings. */
+@Serializable
+data object SettingsSources
+
 @Serializable
 data object About
 

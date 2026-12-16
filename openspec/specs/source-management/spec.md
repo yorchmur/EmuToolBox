@@ -7,14 +7,14 @@ Lets the user maintain the list of GitHub repositories EmuToolBox watches for ne
 ## Requirements
 
 ### Requirement: Settings source list
-The Settings screen SHALL show an "Add" button and a list of all saved sources in two columns, "Name" and "Source", sorted alphabetically by Name ignoring letter case. Sources whose Names are equal ignoring case SHALL be listed in the order they were added. Values too long for their column SHALL be truncated with an ellipsis rather than wrapping or overflowing.
+The Sources screen under Settings SHALL show an "Add" button and a list of all saved sources in two columns, "Name" and "Source", sorted alphabetically by Name ignoring letter case. Sources whose Names are equal ignoring case SHALL be listed in the order they were added. Values too long for their column SHALL be truncated with an ellipsis rather than wrapping or overflowing.
 
 #### Scenario: List shows saved sources
-- **WHEN** the user opens Settings with two saved sources
+- **WHEN** the user opens Settings → Sources with two saved sources
 - **THEN** both appear as rows under the "Name" and "Source" column headers
 
 #### Scenario: Sorted by Name
-- **WHEN** sources named "PPSSPP", "Azahar" and "Dolphin" were added in that order and the user opens Settings
+- **WHEN** sources named "PPSSPP", "Azahar" and "Dolphin" were added in that order and the user opens Settings → Sources
 - **THEN** the rows are "Azahar", "Dolphin" and "PPSSPP", in that order
 
 #### Scenario: Letter case ignored
@@ -26,7 +26,7 @@ The Settings screen SHALL show an "Add" button and a list of all saved sources i
 - **THEN** the first-added "Turnip" is listed directly above "turnip"
 
 #### Scenario: New source takes its alphabetical place
-- **WHEN** Settings lists "Azahar" and "PPSSPP" and the user adds a source named "Dolphin"
+- **WHEN** Settings → Sources lists "Azahar" and "PPSSPP" and the user adds a source named "Dolphin"
 - **THEN** "Dolphin" is listed between "Azahar" and "PPSSPP"
 
 #### Scenario: Long source URL
@@ -34,7 +34,7 @@ The Settings screen SHALL show an "Add" button and a list of all saved sources i
 - **THEN** it is shown on one line ending in an ellipsis
 
 #### Scenario: No sources yet
-- **WHEN** the user opens Settings with no saved sources
+- **WHEN** the user opens Settings → Sources with no saved sources
 - **THEN** the column headers and the "Add" button are shown with an empty-list message
 
 ### Requirement: Sources persist
@@ -67,11 +67,11 @@ Tapping "Add" SHALL open a screen titled "Add a new source" with three text fiel
 - **THEN** "Accept" is enabled
 
 ### Requirement: Cancel closes without saving
-"Cancel" SHALL close the add screen and return to Settings without changing the source list. System back SHALL behave the same way.
+"Cancel" SHALL close the add screen and return to the Sources screen without changing the source list. System back SHALL behave the same way.
 
 #### Scenario: Cancel after typing
 - **WHEN** the user fills both fields and taps "Cancel"
-- **THEN** Settings is shown and the list is unchanged
+- **THEN** the Sources screen is shown and the list is unchanged
 
 ### Requirement: Source must be a supported repository URL
 The "Source" value SHALL be accepted in the form `https://<host>/<owner>/<repo>`, where `<host>` is `github.com` or `git.eden-emu.dev` and no other host, optionally followed by a trailing `/` or `.git`, or by one of that host's accepted page suffixes. Everything after `<repo>` SHALL be removed before saving. Owner and repo SHALL contain only letters, digits, `-`, `_` and `.`, and SHALL NOT be `.` or `..`. Matching of the host SHALL ignore letter case.
@@ -132,11 +132,11 @@ A source whose host, owner and repo match an already saved source, ignoring lett
 - **THEN** the new source is saved and both are listed
 
 ### Requirement: Accept saves and closes
-When the input is valid, "Accept" SHALL save the trimmed Name, normalised Source, normalised Tags and the "Include pre-releases" setting, close the add screen, and show the new row at the end of the Settings list.
+When the input is valid, "Accept" SHALL save the trimmed Name, normalised Source, normalised Tags and the "Include pre-releases" setting, close the add screen, and show the new row in the Sources screen list.
 
 #### Scenario: Successful add
 - **WHEN** the user enters a valid, new source and taps "Accept"
-- **THEN** Settings is shown with the new row last
+- **THEN** the Sources screen is shown with the new row listed
 
 #### Scenario: Add with pre-releases on
 - **WHEN** the user turns on "Include pre-releases", enters a valid, new source and taps "Accept"
@@ -194,22 +194,22 @@ While editing, a Source SHALL be rejected as a duplicate only when its owner and
 - **THEN** nothing is saved and the Source field says the repository is already in the list
 
 ### Requirement: Cancel closes the edit screen without saving
-"Cancel" and system back on the edit screen SHALL close it and return to Settings without changing the source.
+"Cancel" and system back on the edit screen SHALL close it and return to the Sources screen without changing the source.
 
 #### Scenario: Cancel after editing
 - **WHEN** the user changes both fields on the edit screen and taps "Cancel"
-- **THEN** Settings is shown and the source keeps its saved Name and Source
+- **THEN** the Sources screen is shown and the source keeps its saved Name and Source
 
 ### Requirement: Accept saves the edit in place
-When the input is valid, "Accept" SHALL save the trimmed Name, normalised Source, normalised Tags and the "Include pre-releases" setting to the edited source, close the edit screen, and show the updated row in Settings at its alphabetical position for the saved Name.
+When the input is valid, "Accept" SHALL save the trimmed Name, normalised Source, normalised Tags and the "Include pre-releases" setting to the edited source, close the edit screen, and show the updated row on the Sources screen at its alphabetical position for the saved Name.
 
 #### Scenario: Edited row keeps its position
 - **WHEN** "Azahar", "Dolphin" and "PPSSPP" are saved and the user edits "Dolphin"'s Source and Tags without changing its Name, then taps "Accept"
-- **THEN** Settings still shows "Dolphin" in the second row
+- **THEN** the Sources screen still shows "Dolphin" in the second row
 
 #### Scenario: Renamed row moves
 - **WHEN** "Azahar", "Dolphin" and "PPSSPP" are saved and the user renames "Azahar" to "RetroArch" and taps "Accept"
-- **THEN** Settings lists "Dolphin", "PPSSPP" and "RetroArch", in that order
+- **THEN** the Sources screen lists "Dolphin", "PPSSPP" and "RetroArch", in that order
 
 #### Scenario: Name shown elsewhere
 - **WHEN** the user renames "PPSSPP" to "PPSSPP Gold"
@@ -217,7 +217,7 @@ When the input is valid, "Accept" SHALL save the trimmed Name, normalised Source
 
 #### Scenario: Clear all tags
 - **WHEN** the user empties the Tags field of a source with tags and taps "Accept"
-- **THEN** the source is saved with no tags and its Settings row shows no tags line
+- **THEN** the source is saved with no tags and its Sources row shows no tags line
 
 #### Scenario: Turn pre-releases on
 - **WHEN** the user turns on "Include pre-releases" for a saved source and taps "Accept"
@@ -270,11 +270,11 @@ When an edit points the source at a different repository, all release informatio
 - **THEN** the source's previous version stays "None"
 
 ### Requirement: Edited source no longer exists
-If the source being edited has been deleted, the edit screen SHALL close without saving anything.
+If the source being edited has been deleted, the edit screen SHALL close without saving anything and return to the Sources screen.
 
 #### Scenario: Source deleted before save
 - **WHEN** the source being edited no longer exists and the user taps "Accept"
-- **THEN** the edit screen closes, no source is created, and Settings is shown
+- **THEN** the edit screen closes, no source is created, and the Sources screen is shown
 
 ### Requirement: Optional tags field
 The add and edit screens SHALL show an optional "Tags" text field below "Source". It SHALL explain that tags are separated by commas and that the tag "Drivers" allows ZIP downloads. An empty Tags field SHALL be allowed, and the Tags value SHALL NOT affect whether "Accept" is enabled.
@@ -358,10 +358,10 @@ Updating the app from a version without the pre-release setting SHALL keep every
 - **THEN** Settings lists the same three sources in the same order with the same tags, each has "Include pre-releases" off, and the Apps panels show the same versions and signs as before
 
 ### Requirement: Settings overflow menu
-The Settings top app bar SHALL show an overflow menu button labelled for accessibility as "More options". Opening it SHALL show two items, "Export sources" and "Import sources". The GitHub account section, the RetroAchievements account section, the "Add" button and the source list SHALL stay unchanged.
+The Sources screen top app bar SHALL show an overflow menu button labelled for accessibility as "More options". Opening it SHALL show two items, "Export sources" and "Import sources". The "Add" button and the source list SHALL stay unchanged, and the first-level Settings top app bar SHALL NOT show this overflow menu.
 
 #### Scenario: Open the menu
-- **WHEN** the user taps the overflow menu button on Settings
+- **WHEN** the user taps the overflow menu button on the Sources screen
 - **THEN** a menu opens with "Export sources" and "Import sources"
 
 #### Scenario: Dismiss the menu

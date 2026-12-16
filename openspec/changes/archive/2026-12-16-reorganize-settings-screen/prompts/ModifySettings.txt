@@ -1,0 +1,5 @@
+The settings screen needs to be reorganzed.
+- Settings screen needs to be modified to have an additional level.
+--The first level screen will show two options: Credentials and Sources.
+---Clicking on credentials will show another screen containing the actual Github and Retroachievements sign in options.
+---Clicking on Sources will show another screen containing the actual sources settings.

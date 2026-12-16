@@ -33,6 +33,7 @@ class SettingsAccountTest {
 
     private val opened = mutableListOf<String>()
     private val launcher = UrlLauncher { opened += it; true }
+    private var backTaps = 0
     private var signInTaps = 0
     private var signOutTaps = 0
     private var closeTaps = 0
@@ -58,12 +59,8 @@ class SettingsAccountTest {
         clipboard = LocalClipboard.current
         EmuToolBoxTheme {
             CompositionLocalProvider(LocalUrlLauncher provides launcher) {
-                SettingsContent(
-                    sources = emptyList(),
-                    onOpenDrawer = {},
-                    onAdd = {},
-                    onEdit = {},
-                    onDelete = {},
+                CredentialsSettingsContent(
+                    onBack = { backTaps++ },
                     account = account,
                     signIn = signIn,
                     onSignIn = { signInTaps++ },
@@ -94,14 +91,18 @@ class SettingsAccountTest {
     }
 
     @Test
-    fun accountSectionsAreOrderedAboveAdd() {
+    fun accountSectionsAreOrderedWithoutAddButton() {
         show()
 
+        composeRule.onNodeWithText("Credentials").assertIsDisplayed()
+        composeRule.onNodeWithText("Add").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("More options").assertDoesNotExist()
         val github = composeRule.onNodeWithTag("github_account").fetchSemanticsNode().boundsInRoot
         val ra = composeRule.onNodeWithTag("retroachievements_account").fetchSemanticsNode().boundsInRoot
-        val add = composeRule.onNodeWithText("Add").fetchSemanticsNode().boundsInRoot
         assertTrue("GitHub section is above RetroAchievements section", github.bottom <= ra.top)
-        assertTrue("RetroAchievements section is above Add", ra.bottom <= add.top)
+
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        assertEquals(1, backTaps)
     }
 
     @Test
