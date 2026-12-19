@@ -95,8 +95,8 @@ android {
         applicationId = "com.emutoolbox"
         minSdk = 29
         targetSdk = 37
-        versionCode = 33
-        versionName = "0.2.11"
+        versionCode = 34
+        versionName = "0.3.0"
 
         testInstrumentationRunner = "com.emutoolbox.HiltTestRunner"
 
